@@ -1,5 +1,6 @@
 venv/*
 build_scrcpy/*
+scrcpy-server-src/
 #python project gitignore
 __pycache__/
 *.pyc

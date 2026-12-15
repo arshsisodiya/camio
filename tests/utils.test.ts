@@ -5,13 +5,19 @@ import {
   buildScrcpyCommand,
   describeStartupFailure,
   getStatePaths,
+  isLiveEffectsOptions,
   isStartStreamOptions,
+  isValidCameraControlCommand,
   isScrcpyCommandLine,
   isStartupReadyLog,
   parseAdbDevices,
   parseCameraSizes,
+  parseMdnsAdbConnectServices,
+  parseZoomFactor,
   resolveExecutable,
+  restartStream,
   shouldAcceptStartupTimeout,
+  stopStreamAsync,
 } from "../src/utils.ts";
 
 test("uses LocalAppData for Windows state", () => {
@@ -157,4 +163,54 @@ test("includes an unknown scrcpy error in the startup response", () => {
     describeStartupFailure("INFO: connected\nERROR: Failed to open output device\n", "startup failed"),
     "startup failed: ERROR: Failed to open output device",
   );
+});
+
+test("parses resolved IPv4 wireless ADB mDNS endpoints", () => {
+  const output = [
+    "+;wlo1;IPv4;adb-a4553ca1-uakiiy;_adb-tls-connect._tcp;local",
+    "=;wlo1;IPv4;adb-a4553ca1-uakiiy;_adb-tls-connect._tcp;local;Android.local;192.168.1.7;43205;\"v=ADB_SECURE_SERVICE_VERSION\"",
+    "=;wlo1;IPv6;adb-a4553ca1-uakiiy;_adb-tls-connect._tcp;local;Android.local;fe80::1;43205;\"v=ADB_SECURE_SERVICE_VERSION\"",
+    "=;wlo1;IPv4;adb-a4553ca1-uakiiy;_adb-tls-connect._tcp;local;Android.local;192.168.1.7;43205;\"v=ADB_SECURE_SERVICE_VERSION\"",
+  ].join("\n");
+
+  assert.deepEqual(parseMdnsAdbConnectServices(output), [
+    { ip: "192.168.1.7", port: "43205" },
+  ]);
+});
+
+test("validates options before restarting stream", async () => {
+  assert.deepEqual(
+    await restartStream({ cameraId: "0", resolution: "bad", fps: "30" }),
+    { success: false, error: "Invalid resolution" },
+  );
+  assert.equal(await stopStreamAsync(), false);
+});
+
+test("supports continuous zoom slider values and live effect validation", () => {
+  assert.equal(parseZoomFactor("1.0x"), 1);
+  assert.equal(parseZoomFactor("2.5x"), 2.5);
+  assert.equal(parseZoomFactor("4.0x"), 4);
+  assert.equal(parseZoomFactor("4.5x"), null);
+  assert.equal(isStartStreamOptions({ cameraId: "0", resolution: "1920x1080", fps: "30", zoom: "2.3x" }), true);
+  assert.equal(isLiveEffectsOptions({ zoom: "1.7x", mirror: "on", rotation: "90" }), true);
+  assert.equal(isLiveEffectsOptions({ zoom: "0.5x" }), false);
+
+  const cmd = buildScrcpyCommand({ cameraId: "0", resolution: "1920x1080", fps: "30", zoom: "2.5x" }, "linux", "/dev/video0");
+  if (!cmd.success) assert.fail(cmd.error);
+  assert.ok(cmd.args.includes("--crop=768:432:576:324"));
+});
+
+test("validates Phase 1 image tuning and Phase 2 camera control commands", () => {
+  assert.equal(isLiveEffectsOptions({ brightness: 20, contrast: 1.25, saturation: 1.1, toneBoost: 0.4 }), true);
+  assert.equal(isLiveEffectsOptions({ brightness: 120 }), false);
+  assert.equal(isLiveEffectsOptions({ contrast: 3.0 }), false);
+
+  assert.equal(isValidCameraControlCommand("CAPS"), true);
+  assert.equal(isValidCameraControlCommand("AF_MODE", "continuous"), true);
+  assert.equal(isValidCameraControlCommand("AF_MODE", "bogus"), false);
+  assert.equal(isValidCameraControlCommand("FOCUS_LOCK", "1"), true);
+  assert.equal(isValidCameraControlCommand("FOCUS_DIST", "5.5"), true);
+  assert.equal(isValidCameraControlCommand("EV", "-4"), true);
+  assert.equal(isValidCameraControlCommand("HDR", "1"), true);
+  assert.equal(isValidCameraControlCommand("UNKNOWN", "1"), false);
 });

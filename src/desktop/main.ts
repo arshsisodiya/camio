@@ -5,6 +5,9 @@ import {
   getDevices,
   getCameraSizes,
   startStream,
+  restartStream,
+  updateLiveEffects,
+  sendCameraControl,
   stopStream,
   isRunning,
   getCurrentConfig,
@@ -12,7 +15,9 @@ import {
   adbPair,
   adbDisconnect,
   adbKillServer,
+  autoConnectWirelessDevices,
   getRuntimeInfo,
+  isLiveEffectsOptions,
   isStartStreamOptions,
 } from "../utils.js";
 
@@ -22,6 +27,7 @@ const __dirname = dirname(__filename);
 
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
+let suppressAutoConnect = false;
 
 const isDev = process.env.NODE_ENV === "development";
 
@@ -136,6 +142,9 @@ function createTray() {
 // IPC Handlers - expose utils to renderer
 function setupIPC() {
   ipcMain.handle("get-devices", () => {
+    if (!suppressAutoConnect) {
+      autoConnectWirelessDevices();
+    }
     return getDevices();
   });
 
@@ -156,24 +165,46 @@ function setupIPC() {
     return startStream(options);
   });
 
+  ipcMain.handle("restart-stream", (_event: Electron.IpcMainInvokeEvent, options: unknown) => {
+    if (!isStartStreamOptions(options)) return { success: false, error: "Invalid stream options" };
+    return restartStream(options);
+  });
+
+  ipcMain.handle("update-effects", (_event: Electron.IpcMainInvokeEvent, effects: unknown) => {
+    if (!isLiveEffectsOptions(effects)) return { success: false, mode: "inactive", error: "Invalid effect options" };
+    return updateLiveEffects(effects);
+  });
+
+  ipcMain.handle("get-camera-controls", () => {
+    return sendCameraControl("CAPS");
+  });
+
+  ipcMain.handle("set-camera-control", (_event: Electron.IpcMainInvokeEvent, cmd: string, arg?: string) => {
+    return sendCameraControl(cmd, arg);
+  });
+
   ipcMain.handle("stop-stream", () => {
     return stopStream();
   });
 
   ipcMain.handle("adb-connect", (_event: Electron.IpcMainInvokeEvent, ip: string, port: string) => {
+    suppressAutoConnect = false;
     return adbConnect(ip, port);
   });
 
   ipcMain.handle("adb-pair", (_event: Electron.IpcMainInvokeEvent, ip: string, port: string, code: string) => {
+    suppressAutoConnect = false;
     return adbPair(ip, port, code);
   });
 
   ipcMain.handle("adb-disconnect", () => {
+    suppressAutoConnect = true;
     adbDisconnect();
     return true;
   });
 
   ipcMain.handle("adb-kill-server", () => {
+    suppressAutoConnect = true;
     adbKillServer();
     return true;
   });
@@ -181,6 +212,7 @@ function setupIPC() {
 
 // App lifecycle
 app.whenReady().then(() => {
+  suppressAutoConnect = false;
   setupIPC();
   createWindow();
   createTray();
@@ -193,12 +225,12 @@ app.whenReady().then(() => {
 });
 
 app.on("window-all-closed", () => {
-  // Keep app running in tray on Linux
   if (process.platform !== "darwin") {
-    // Don't quit, just hide to tray
+    app.quit();
   }
 });
 
 app.on("before-quit", () => {
   stopStream();
+  adbDisconnect();
 });

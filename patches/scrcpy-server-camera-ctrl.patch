@@ -1,0 +1,528 @@
+diff --git a/server/src/main/java/com/genymobile/scrcpy/video/CameraCapture.java b/server/src/main/java/com/genymobile/scrcpy/video/CameraCapture.java
+index 1aaeafa..119c624 100644
+--- a/server/src/main/java/com/genymobile/scrcpy/video/CameraCapture.java
++++ b/server/src/main/java/com/genymobile/scrcpy/video/CameraCapture.java
+@@ -66,6 +66,7 @@ public class CameraCapture extends SurfaceCapture {
+     private final Orientation captureOrientation;
+     private final float angle;
+     private final boolean initialTorch;
++    private final int scid;
+     private float zoom;
+ 
+     private VideoConstraints videoConstraints;
+@@ -74,6 +75,19 @@ public class CameraCapture extends SurfaceCapture {
+     private Size captureSize;
+     private Size videoSize; // after OpenGL transforms
+     private Range<Float> zoomRange;
++    private CameraCharacteristics cameraCharacteristics;
++    private CameraCaptureCtrl ctrlServer;
++
++    // Live Camera2 control state (camera thread only)
++    private int currentAfMode = CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO;
++    private boolean focusLocked;
++    private float currentFocusDist;
++    private int currentEv;
++    private boolean currentAeLock;
++    private boolean currentAwbLock;
++    private boolean currentHdr;
++    private boolean currentStab;
++    private boolean currentTorch;
+ 
+     private AffineMatrix transform;
+     private OpenGLRunner glRunner;
+@@ -102,7 +116,9 @@ public class CameraCapture extends SurfaceCapture {
+         assert captureOrientation != null;
+         this.angle = options.getAngle();
+         this.initialTorch = options.getCameraTorch();
++        this.scid = options.getScid();
+         this.zoom = options.getCameraZoom();
++        this.currentTorch = this.initialTorch;
+     }
+ 
+     @Override
+@@ -305,6 +321,7 @@ public class CameraCapture extends SurfaceCapture {
+                 CameraManager cameraManager = ServiceManager.getCameraManager();
+                 try {
+                     CameraCharacteristics characteristics = cameraManager.getCameraCharacteristics(cameraId);
++                    cameraCharacteristics = characteristics;
+                     zoomRange = characteristics.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE);
+                 } catch (CameraAccessException e) {
+                     Ln.w("Could not get camera characteristics");
+@@ -327,9 +344,21 @@ public class CameraCapture extends SurfaceCapture {
+                         requestBuilder.set(CaptureRequest.CONTROL_ZOOM_RATIO, zoom);
+                     }
+ 
++                    int[] afModes = cameraCharacteristics != null
++                            ? CameraCaptureCtrl.getIntArray(cameraCharacteristics, CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES)
++                            : new int[0];
++                    if (CameraCaptureCtrl.containsInt(afModes, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)) {
++                        currentAfMode = CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO;
++                    } else if (CameraCaptureCtrl.containsInt(afModes, CaptureRequest.CONTROL_AF_MODE_AUTO)) {
++                        currentAfMode = CaptureRequest.CONTROL_AF_MODE_AUTO;
++                    } else {
++                        currentAfMode = CaptureRequest.CONTROL_AF_MODE_OFF;
++                    }
++
+                     CaptureRequest request = requestBuilder.build();
+                     setRepeatingRequest(session, request);
+                     currentSession = session;
++                    startControlServer();
+                 } catch (CameraAccessException e) {
+                     Ln.e("Camera error", e);
+                     disconnected.set(true);
+@@ -355,6 +384,10 @@ public class CameraCapture extends SurfaceCapture {
+ 
+     @Override
+     public void stop() {
++        if (ctrlServer != null) {
++            ctrlServer.stop();
++            ctrlServer = null;
++        }
+         cameraHandler.post(() -> {
+             assertCameraThread();
+             currentSession = null;
+@@ -528,4 +561,287 @@ public class CameraCapture extends SurfaceCapture {
+     private void assertCameraThread() {
+         assert Thread.currentThread() == cameraThread;
+     }
++
++    private void startControlServer() {
++        if (ctrlServer != null) {
++            return;
++        }
++        ctrlServer = new CameraCaptureCtrl(scid, new CameraCaptureCtrl.Handler() {
++            @Override
++            public String getCapsJson() {
++                CompletableFuture<String> future = new CompletableFuture<>();
++                cameraHandler.post(() -> future.complete(buildCapsJson()));
++                return CameraCaptureCtrl.awaitString(future, "{\"ok\":false,\"error\":\"timeout\"}");
++            }
++
++            @Override
++            public String applyCommand(String line) {
++                CompletableFuture<String> future = new CompletableFuture<>();
++                cameraHandler.post(() -> future.complete(handleControlCommand(line)));
++                return CameraCaptureCtrl.awaitString(future, "{\"ok\":false,\"error\":\"timeout\"}");
++            }
++        });
++        ctrlServer.start();
++    }
++
++    private String buildCapsJson() {
++        assertCameraThread();
++        CameraCharacteristics chars = cameraCharacteristics;
++        int[] afModes = chars != null
++                ? CameraCaptureCtrl.getIntArray(chars, CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES)
++                : new int[0];
++        Float minDistObj = chars != null ? chars.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) : null;
++        float minFocusDist = minDistObj != null ? minDistObj : 0.0f;
++        Range<Integer> aeRange = chars != null ? chars.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE) : null;
++        int aeMin = aeRange != null ? aeRange.getLower() : 0;
++        int aeMax = aeRange != null ? aeRange.getUpper() : 0;
++        Boolean aeLockObj = chars != null ? chars.get(CameraCharacteristics.CONTROL_AE_LOCK_AVAILABLE) : null;
++        Boolean awbLockObj = chars != null ? chars.get(CameraCharacteristics.CONTROL_AWB_LOCK_AVAILABLE) : null;
++        Boolean flashObj = chars != null ? chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) : null;
++        int[] sceneModes = chars != null
++                ? CameraCaptureCtrl.getIntArray(chars, CameraCharacteristics.CONTROL_AVAILABLE_SCENE_MODES)
++                : new int[0];
++        int[] stabModes = chars != null
++                ? CameraCaptureCtrl.getIntArray(chars, CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES)
++                : new int[0];
++        boolean hdrAvail = CameraCaptureCtrl.containsInt(sceneModes, CaptureRequest.CONTROL_SCENE_MODE_HDR);
++        boolean stabAvail = CameraCaptureCtrl.containsInt(stabModes, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON);
++        float zMin = zoomRange != null ? zoomRange.getLower() : 1.0f;
++        float zMax = zoomRange != null ? zoomRange.getUpper() : 1.0f;
++
++        return String.format(
++                java.util.Locale.US,
++                "{\"ok\":true,\"cameraId\":\"%s\",\"afModes\":%s,\"minFocusDist\":%.4f,\"aeMin\":%d,\"aeMax\":%d,"
++                        + "\"aeLockAvail\":%s,\"awbLockAvail\":%s,\"hdrAvail\":%s,\"stabAvail\":%s,\"flashAvail\":%s,"
++                        + "\"zoomMin\":%.4f,\"zoomMax\":%.4f,\"afMode\":%d,\"focusLocked\":%s,\"focusDist\":%.4f,"
++                        + "\"ev\":%d,\"aeLock\":%s,\"awbLock\":%s,\"hdr\":%s,\"stab\":%s,\"torch\":%s,\"zoom\":%.4f}",
++                cameraId != null ? cameraId : "",
++                CameraCaptureCtrl.intArrayJson(afModes),
++                minFocusDist,
++                aeMin,
++                aeMax,
++                Boolean.TRUE.equals(aeLockObj),
++                Boolean.TRUE.equals(awbLockObj),
++                hdrAvail,
++                stabAvail,
++                Boolean.TRUE.equals(flashObj),
++                zMin,
++                zMax,
++                currentAfMode,
++                focusLocked,
++                currentFocusDist,
++                currentEv,
++                currentAeLock,
++                currentAwbLock,
++                currentHdr,
++                currentStab,
++                currentTorch,
++                zoom
++        );
++    }
++
++    private String handleControlCommand(String line) {
++        assertCameraThread();
++        if (currentSession == null || requestBuilder == null) {
++            return "{\"ok\":false,\"error\":\"session_not_ready\"}";
++        }
++
++        String[] parts = line.split("\\s+", 2);
++        String cmd = parts[0].toUpperCase(java.util.Locale.US);
++        String arg = parts.length > 1 ? parts[1].trim() : "";
++
++        try {
++            int[] afModes = cameraCharacteristics != null
++                    ? CameraCaptureCtrl.getIntArray(cameraCharacteristics, CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES)
++                    : new int[0];
++            Float minDistObj = cameraCharacteristics != null
++                    ? cameraCharacteristics.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE)
++                    : null;
++            float minFocusDist = minDistObj != null ? minDistObj : 0.0f;
++
++            switch (cmd) {
++                case "AF_MODE": {
++                    int mode = currentAfMode;
++                    if ("continuous".equalsIgnoreCase(arg)) {
++                        mode = CameraCaptureCtrl.containsInt(afModes, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
++                                ? CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO
++                                : CaptureRequest.CONTROL_AF_MODE_AUTO;
++                        focusLocked = false;
++                    } else if ("auto".equalsIgnoreCase(arg)) {
++                        mode = CaptureRequest.CONTROL_AF_MODE_AUTO;
++                    } else if ("manual".equalsIgnoreCase(arg)) {
++                        mode = CaptureRequest.CONTROL_AF_MODE_OFF;
++                        focusLocked = true;
++                    }
++                    if (!CameraCaptureCtrl.containsInt(afModes, mode)) {
++                        return "{\"ok\":false,\"error\":\"af_mode_unsupported\"}";
++                    }
++                    currentAfMode = mode;
++                    requestBuilder.set(CaptureRequest.CONTROL_AF_MODE, mode);
++                    requestBuilder.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_IDLE);
++                    if (mode == CaptureRequest.CONTROL_AF_MODE_OFF && minFocusDist > 0) {
++                        requestBuilder.set(CaptureRequest.LENS_FOCUS_DISTANCE, currentFocusDist);
++                    }
++                    setRepeatingRequest(currentSession, requestBuilder.build());
++                    if (mode == CaptureRequest.CONTROL_AF_MODE_AUTO) {
++                        triggerOneShotAf();
++                    }
++                    return buildCapsJson();
++                }
++                case "FOCUS_LOCK": {
++                    boolean lock = "1".equals(arg) || "true".equalsIgnoreCase(arg);
++                    if (lock) {
++                        if (CameraCaptureCtrl.containsInt(afModes, CaptureRequest.CONTROL_AF_MODE_AUTO)) {
++                            currentAfMode = CaptureRequest.CONTROL_AF_MODE_AUTO;
++                            requestBuilder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_AUTO);
++                            requestBuilder.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_IDLE);
++                            setRepeatingRequest(currentSession, requestBuilder.build());
++                            triggerOneShotAf();
++                        } else if (CameraCaptureCtrl.containsInt(afModes, CaptureRequest.CONTROL_AF_MODE_OFF)) {
++                            currentAfMode = CaptureRequest.CONTROL_AF_MODE_OFF;
++                            requestBuilder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF);
++                            setRepeatingRequest(currentSession, requestBuilder.build());
++                        }
++                        focusLocked = true;
++                    } else {
++                        int contMode = CameraCaptureCtrl.containsInt(afModes, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
++                                ? CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO
++                                : CaptureRequest.CONTROL_AF_MODE_AUTO;
++                        if (CameraCaptureCtrl.containsInt(afModes, contMode)) {
++                            currentAfMode = contMode;
++                            requestBuilder.set(CaptureRequest.CONTROL_AF_MODE, contMode);
++                            requestBuilder.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_IDLE);
++                            setRepeatingRequest(currentSession, requestBuilder.build());
++                            cancelAfTrigger();
++                        }
++                        focusLocked = false;
++                    }
++                    return buildCapsJson();
++                }
++                case "FOCUS_TRIGGER": {
++                    if (CameraCaptureCtrl.containsInt(afModes, CaptureRequest.CONTROL_AF_MODE_AUTO)) {
++                        currentAfMode = CaptureRequest.CONTROL_AF_MODE_AUTO;
++                        focusLocked = true;
++                        requestBuilder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_AUTO);
++                        requestBuilder.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_IDLE);
++                        setRepeatingRequest(currentSession, requestBuilder.build());
++                        triggerOneShotAf();
++                    }
++                    return buildCapsJson();
++                }
++                case "FOCUS_DIST": {
++                    if (!CameraCaptureCtrl.containsInt(afModes, CaptureRequest.CONTROL_AF_MODE_OFF) || minFocusDist <= 0.0f) {
++                        return "{\"ok\":false,\"error\":\"manual_focus_unsupported\"}";
++                    }
++                    float dist = Float.parseFloat(arg);
++                    if (dist < 0.0f) {
++                        dist = 0.0f;
++                    } else if (dist > minFocusDist) {
++                        dist = minFocusDist;
++                    }
++                    currentAfMode = CaptureRequest.CONTROL_AF_MODE_OFF;
++                    focusLocked = true;
++                    currentFocusDist = dist;
++                    requestBuilder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF);
++                    requestBuilder.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_IDLE);
++                    requestBuilder.set(CaptureRequest.LENS_FOCUS_DISTANCE, dist);
++                    setRepeatingRequest(currentSession, requestBuilder.build());
++                    return buildCapsJson();
++                }
++                case "EV": {
++                    Range<Integer> aeRange = cameraCharacteristics != null
++                            ? cameraCharacteristics.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE)
++                            : null;
++                    if (aeRange == null) {
++                        return "{\"ok\":false,\"error\":\"ev_unsupported\"}";
++                    }
++                    int ev = aeRange.clamp(Integer.parseInt(arg));
++                    currentEv = ev;
++                    requestBuilder.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, ev);
++                    setRepeatingRequest(currentSession, requestBuilder.build());
++                    return buildCapsJson();
++                }
++                case "AE_LOCK": {
++                    boolean lock = "1".equals(arg) || "true".equalsIgnoreCase(arg);
++                    currentAeLock = lock;
++                    requestBuilder.set(CaptureRequest.CONTROL_AE_LOCK, lock);
++                    setRepeatingRequest(currentSession, requestBuilder.build());
++                    return buildCapsJson();
++                }
++                case "AWB_LOCK": {
++                    boolean lock = "1".equals(arg) || "true".equalsIgnoreCase(arg);
++                    currentAwbLock = lock;
++                    requestBuilder.set(CaptureRequest.CONTROL_AWB_LOCK, lock);
++                    setRepeatingRequest(currentSession, requestBuilder.build());
++                    return buildCapsJson();
++                }
++                case "HDR": {
++                    boolean enable = "1".equals(arg) || "true".equalsIgnoreCase(arg);
++                    int[] sceneModes = cameraCharacteristics != null
++                            ? CameraCaptureCtrl.getIntArray(cameraCharacteristics, CameraCharacteristics.CONTROL_AVAILABLE_SCENE_MODES)
++                            : new int[0];
++                    if (enable && !CameraCaptureCtrl.containsInt(sceneModes, CaptureRequest.CONTROL_SCENE_MODE_HDR)) {
++                        return "{\"ok\":false,\"error\":\"hdr_unsupported\"}";
++                    }
++                    currentHdr = enable;
++                    if (enable) {
++                        requestBuilder.set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_USE_SCENE_MODE);
++                        requestBuilder.set(CaptureRequest.CONTROL_SCENE_MODE, CaptureRequest.CONTROL_SCENE_MODE_HDR);
++                    } else {
++                        requestBuilder.set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO);
++                        requestBuilder.set(CaptureRequest.CONTROL_SCENE_MODE, CaptureRequest.CONTROL_SCENE_MODE_DISABLED);
++                    }
++                    setRepeatingRequest(currentSession, requestBuilder.build());
++                    return buildCapsJson();
++                }
++                case "STAB": {
++                    boolean enable = "1".equals(arg) || "true".equalsIgnoreCase(arg);
++                    currentStab = enable;
++                    requestBuilder.set(
++                            CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
++                            enable ? CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON : CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF
++                    );
++                    setRepeatingRequest(currentSession, requestBuilder.build());
++                    return buildCapsJson();
++                }
++                case "TORCH": {
++                    boolean enable = "1".equals(arg) || "true".equalsIgnoreCase(arg);
++                    currentTorch = enable;
++                    requestBuilder.set(CaptureRequest.FLASH_MODE, enable ? CaptureRequest.FLASH_MODE_TORCH : CaptureRequest.FLASH_MODE_OFF);
++                    setRepeatingRequest(currentSession, requestBuilder.build());
++                    return buildCapsJson();
++                }
++                case "ZOOM": {
++                    float z = clampZoom(Float.parseFloat(arg));
++                    zoom = z;
++                    requestBuilder.set(CaptureRequest.CONTROL_ZOOM_RATIO, z);
++                    setRepeatingRequest(currentSession, requestBuilder.build());
++                    return buildCapsJson();
++                }
++                default:
++                    return "{\"ok\":false,\"error\":\"unknown_command\"}";
++            }
++        } catch (Exception e) {
++            Ln.w("PopDroidCam control command failed: " + e.getMessage());
++            return "{\"ok\":false,\"error\":\"" + String.valueOf(e.getMessage()).replace("\"", "'") + "\"}";
++        }
++    }
++
++    private void triggerOneShotAf() throws CameraAccessException {
++        if (currentSession == null || requestBuilder == null || highSpeed) {
++            return;
++        }
++        requestBuilder.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_START);
++        currentSession.capture(requestBuilder.build(), null, cameraHandler);
++        requestBuilder.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_IDLE);
++    }
++
++    private void cancelAfTrigger() throws CameraAccessException {
++        if (currentSession == null || requestBuilder == null || highSpeed) {
++            return;
++        }
++        requestBuilder.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_CANCEL);
++        currentSession.capture(requestBuilder.build(), null, cameraHandler);
++        requestBuilder.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_IDLE);
++    }
+ }
+diff --git a/server/src/main/java/com/genymobile/scrcpy/video/CameraCaptureCtrl.java b/server/src/main/java/com/genymobile/scrcpy/video/CameraCaptureCtrl.java
+new file mode 100644
+index 0000000..998e2b4
+--- /dev/null
++++ b/server/src/main/java/com/genymobile/scrcpy/video/CameraCaptureCtrl.java
+@@ -0,0 +1,151 @@
++package com.genymobile.scrcpy.video;
++
++import com.genymobile.scrcpy.util.Ln;
++
++import android.hardware.camera2.CameraCharacteristics;
++import android.net.LocalServerSocket;
++import android.net.LocalSocket;
++
++import java.io.BufferedReader;
++import java.io.BufferedWriter;
++import java.io.IOException;
++import java.io.InputStreamReader;
++import java.io.OutputStreamWriter;
++import java.nio.charset.StandardCharsets;
++import java.util.Locale;
++import java.util.concurrent.CompletableFuture;
++import java.util.concurrent.TimeUnit;
++
++final class CameraCaptureCtrl {
++
++    interface Handler {
++        String getCapsJson();
++
++        String applyCommand(String line);
++    }
++
++    private final String socketName;
++    private final Handler handler;
++    private LocalServerSocket serverSocket;
++    private Thread acceptThread;
++    private volatile boolean running;
++
++    CameraCaptureCtrl(int scid, Handler handler) {
++        String suffix = scid >= 0 ? String.format(Locale.US, "%08x", scid) : "default";
++        this.socketName = "popdroidcam_cam_" + suffix;
++        this.handler = handler;
++    }
++
++    String getSocketName() {
++        return socketName;
++    }
++
++    void start() {
++        if (running) {
++            return;
++        }
++        try {
++            serverSocket = new LocalServerSocket(socketName);
++            running = true;
++            Ln.i("PopDroidCam control socket: " + socketName);
++            acceptThread = new Thread(this::acceptLoop, "popdroidcam-ctrl");
++            acceptThread.setDaemon(true);
++            acceptThread.start();
++        } catch (IOException e) {
++            Ln.w("Could not open PopDroidCam control socket: " + e.getMessage());
++        }
++    }
++
++    void stop() {
++        running = false;
++        if (serverSocket != null) {
++            try {
++                serverSocket.close();
++            } catch (IOException ignored) {
++                // Ignore close errors.
++            }
++            serverSocket = null;
++        }
++    }
++
++    private void acceptLoop() {
++        while (running && serverSocket != null) {
++            try {
++                LocalSocket client = serverSocket.accept();
++                Thread t = new Thread(() -> handleClient(client), "popdroidcam-ctrl-client");
++                t.setDaemon(true);
++                t.start();
++            } catch (IOException e) {
++                if (running) {
++                    Ln.w("PopDroidCam control accept error: " + e.getMessage());
++                }
++                break;
++            }
++        }
++    }
++
++    private void handleClient(LocalSocket client) {
++        try (LocalSocket s = client;
++             BufferedReader reader = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8));
++             BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(s.getOutputStream(), StandardCharsets.UTF_8))) {
++            String line;
++            while ((line = reader.readLine()) != null) {
++                String trimmed = line.trim();
++                if (trimmed.isEmpty()) {
++                    continue;
++                }
++                String response;
++                if ("CAPS".equalsIgnoreCase(trimmed)) {
++                    response = handler.getCapsJson();
++                } else {
++                    response = handler.applyCommand(trimmed);
++                }
++                writer.write(response);
++                writer.write('\n');
++                writer.flush();
++            }
++        } catch (IOException ignored) {
++            // Client disconnected.
++        }
++    }
++
++    static boolean containsInt(int[] arr, int target) {
++        if (arr == null) {
++            return false;
++        }
++        for (int v : arr) {
++            if (v == target) {
++                return true;
++            }
++        }
++        return false;
++    }
++
++    static String intArrayJson(int[] arr) {
++        if (arr == null || arr.length == 0) {
++            return "[]";
++        }
++        StringBuilder sb = new StringBuilder("[");
++        for (int i = 0; i < arr.length; i++) {
++            if (i > 0) {
++                sb.append(',');
++            }
++            sb.append(arr[i]);
++        }
++        sb.append(']');
++        return sb.toString();
++    }
++
++    static String awaitString(CompletableFuture<String> future, String fallback) {
++        try {
++            return future.get(3, TimeUnit.SECONDS);
++        } catch (Exception e) {
++            return fallback;
++        }
++    }
++
++    static int[] getIntArray(CameraCharacteristics chars, CameraCharacteristics.Key<int[]> key) {
++        int[] val = chars.get(key);
++        return val != null ? val : new int[0];
++    }
++}

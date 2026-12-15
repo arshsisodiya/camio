@@ -64,6 +64,22 @@
       font-size: 13px;
     }
     .preview-btn:hover { background: var(--border); }
+    .preview-stop-btn {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      padding: 8px 14px;
+      background: rgba(0,0,0,0.75);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 20px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 500;
+      z-index: 2;
+    }
+    .preview-stop-btn:hover { background: rgba(39,39,42,0.9); }
     .status-badge {
       position: absolute;
       top: 16px;
@@ -242,6 +258,7 @@
         <span id="statusText">Checking...</span>
         <span id="statusConfig" class="config-info"></span>
       </div>
+      <button class="preview-stop-btn hidden" id="stopPreviewBtn" onclick="disablePreview()">⏹ Stop Preview</button>
     </div>
 
     <aside class="sidebar">
@@ -252,6 +269,7 @@
 
       <div class="tabs">
         <button class="tab active" data-tab="camera">Camera</button>
+        <button class="tab" data-tab="controls">Controls</button>
         <button class="tab" data-tab="connect">Connect</button>
       </div>
 
@@ -322,14 +340,8 @@
               </select>
             </div>
             <div class="field">
-              <label class="field-label">Zoom</label>
-              <select id="zoomSelect">
-                <option value="1x" selected>1x</option>
-                <option value="1.5x">1.5x</option>
-                <option value="2x">2x</option>
-                <option value="3x">3x</option>
-                <option value="4x">4x</option>
-              </select>
+              <label class="field-label">Zoom <span id="zoomValueLabel" style="color:var(--accent);font-weight:600;margin-left:6px;">1.0x</span></label>
+              <input type="range" id="zoomSlider" min="1" max="4" step="0.1" value="1" style="width:100%;accent-color:var(--accent);cursor:pointer;margin-top:8px;">
             </div>
           </div>
 
@@ -339,6 +351,76 @@
           </div>
 
           <div class="message" id="cameraMessage"></div>
+        </div>
+
+        <div class="panel" id="controls-panel">
+          <div class="section-title">🎯 Phone Lens &amp; Camera2</div>
+          <div id="hwControlStatus" style="font-size:12px;color:var(--text-dim);margin-bottom:12px;">
+            Start the camera to enable hardware lens, focus, exposure &amp; HDR controls.
+          </div>
+
+          <div class="field">
+            <label class="field-label">Focus Mode</label>
+            <div class="field-row">
+              <select id="afModeSelect" disabled>
+                <option value="continuous">Continuous AF</option>
+                <option value="auto">Auto (Single)</option>
+                <option value="manual">Manual</option>
+              </select>
+              <button class="btn btn-ghost" id="focusTriggerBtn" onclick="triggerFocus()" disabled title="Run AF once">🎯</button>
+              <button class="btn btn-ghost" id="focusLockBtn" onclick="toggleFocusLock()" disabled>🔓 Lock</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="field-label">Manual Focus Distance <span id="focusDistLabel" style="color:var(--accent);font-weight:600;margin-left:6px;">Auto</span></label>
+            <input type="range" id="focusDistSlider" min="0" max="10" step="0.1" value="0" disabled style="width:100%;accent-color:var(--accent);cursor:pointer;margin-top:6px;">
+          </div>
+
+          <div class="field">
+            <label class="field-label">Exposure (EV) <span id="evValueLabel" style="color:var(--accent);font-weight:600;margin-left:6px;">0</span></label>
+            <input type="range" id="evSlider" min="-12" max="12" step="1" value="0" disabled style="width:100%;accent-color:var(--accent);cursor:pointer;margin-top:6px;">
+          </div>
+
+          <div class="row" style="margin-bottom:12px;">
+            <button class="btn btn-ghost" id="aeLockBtn" onclick="toggleAeLock()" disabled style="flex:1;">🔓 Lock AE</button>
+            <button class="btn btn-ghost" id="awbLockBtn" onclick="toggleAwbLock()" disabled style="flex:1;">🔓 Lock WB</button>
+          </div>
+
+          <div class="row" style="margin-bottom:12px;">
+            <button class="btn btn-ghost" id="hdrBtn" onclick="toggleHdr()" disabled style="flex:1;">HDR: Off</button>
+            <button class="btn btn-ghost" id="stabBtn" onclick="toggleStab()" disabled style="flex:1;">Stab: Off</button>
+            <button class="btn btn-ghost" id="torchBtn" onclick="toggleTorch()" disabled style="flex:1;">🔦 Off</button>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="section-title" style="justify-content:space-between;">
+            <span>🎨 PC Image Tuning</span>
+            <button class="btn btn-ghost" onclick="resetImageTuning()" style="padding:4px 10px;font-size:11px;">↺ Reset</button>
+          </div>
+
+          <div class="field">
+            <label class="field-label">Brightness <span id="brightnessLabel" style="color:var(--accent);font-weight:600;margin-left:6px;">0</span></label>
+            <input type="range" id="brightnessSlider" min="-50" max="50" step="1" value="0" style="width:100%;accent-color:var(--accent);cursor:pointer;margin-top:6px;">
+          </div>
+
+          <div class="field">
+            <label class="field-label">Contrast <span id="contrastLabel" style="color:var(--accent);font-weight:600;margin-left:6px;">1.00x</span></label>
+            <input type="range" id="contrastSlider" min="0.5" max="2" step="0.05" value="1" style="width:100%;accent-color:var(--accent);cursor:pointer;margin-top:6px;">
+          </div>
+
+          <div class="field">
+            <label class="field-label">Saturation <span id="saturationLabel" style="color:var(--accent);font-weight:600;margin-left:6px;">1.00x</span></label>
+            <input type="range" id="saturationSlider" min="0" max="2" step="0.05" value="1" style="width:100%;accent-color:var(--accent);cursor:pointer;margin-top:6px;">
+          </div>
+
+          <div class="field">
+            <label class="field-label">HDR Tone Boost <span id="toneBoostLabel" style="color:var(--accent);font-weight:600;margin-left:6px;">0%</span></label>
+            <input type="range" id="toneBoostSlider" min="0" max="100" step="5" value="0" style="width:100%;accent-color:var(--accent);cursor:pointer;margin-top:6px;">
+          </div>
+
+          <div class="message" id="controlsMessage"></div>
         </div>
 
         <div class="panel" id="connect-panel">
@@ -392,7 +474,16 @@
     let currentStatus = { running: false };
     let previewStream = null;
     let cameraPermission = false;
+    let previewEnabled = false;
+    let previewManuallyDisabled = false;
+    let isSwitching = false;
+    let pendingSwitch = false;
+    let switchDebounceTimer = null;
+    let effectsDebounceTimer = null;
     let runtimeInfo = null;
+
+    let hwCaps = null;
+    let hwCommandTimer = null;
 
     document.querySelectorAll('.tab').forEach(tab => {
       tab.addEventListener('click', () => {
@@ -400,6 +491,9 @@
         document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
         tab.classList.add('active');
         document.getElementById(tab.dataset.tab + '-panel').classList.add('active');
+        if (tab.dataset.tab === 'controls' && currentStatus.running) {
+          void refreshHardwareControls();
+        }
       });
     });
 
@@ -412,54 +506,91 @@
 
     async function requestCameraAccess() {
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-        stream.getTracks().forEach(t => t.stop());
-        cameraPermission = true;
-        document.getElementById('enablePreviewBtn').textContent = 'Permission Granted ✓';
-        document.getElementById('enablePreviewBtn').disabled = true;
-        if (currentStatus.running) startPreview();
+        previewEnabled = true;
+        previewManuallyDisabled = false;
+        document.getElementById('enablePreviewBtn').textContent = 'Resume Preview';
+        document.getElementById('previewText').textContent = 'Starting preview...';
+        if (currentStatus.running) {
+          await startPreview();
+        } else {
+          if (!cameraPermission) {
+            const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+            stream.getTracks().forEach(t => t.stop());
+            cameraPermission = true;
+          }
+          document.getElementById('previewText').textContent = 'Preview enabled — click ▶ Start to stream';
+        }
       } catch (e) {
         alert('Camera permission denied. Preview will not work.');
       }
     }
 
+    function disablePreview() {
+      previewEnabled = false;
+      previewManuallyDisabled = true;
+      stopPreview();
+      document.getElementById('previewText').textContent = 'Preview paused — camera is free for Google Meet / Zoom';
+      document.getElementById('enablePreviewBtn').textContent = 'Resume Preview';
+    }
+
     function retryPreview() {
       previewRetryCount = 0;
-      if (cameraPermission) {
-        startPreview();
-      } else {
-        requestCameraAccess();
-      }
+      previewEnabled = true;
+      previewManuallyDisabled = false;
+      void startPreview();
     }
 
     let previewRetryTimer = null;
     let previewRetryCount = 0;
     const MAX_PREVIEW_RETRIES = 15;
 
+    function isMatchingPreviewLabel(label) {
+      const normalized = (label || '').toLowerCase();
+      if (!normalized) return false;
+      if (runtimeInfo?.output === 'obs') return normalized.includes('obs virtual camera');
+      return normalized.includes('popdroidcam') || normalized.includes('android') || normalized.includes('v4l2');
+    }
+
     async function startPreview() {
-      if (!cameraPermission) return;
+      if (!previewEnabled) return;
       if (previewRetryTimer) { clearTimeout(previewRetryTimer); previewRetryTimer = null; }
       try {
-        const devices = await navigator.mediaDevices.enumerateDevices();
-        const cam = devices.find(d => {
-          if (d.kind !== 'videoinput' || !d.label) return false;
-          const label = d.label.toLowerCase();
-          if (runtimeInfo?.output === 'obs') return label.includes('obs virtual camera');
-          return label.includes('popdroidcam') || label.includes('android') || label.includes('v4l2');
-        });
-        if (cam) {
-          previewStream = await navigator.mediaDevices.getUserMedia({
-            video: { deviceId: { exact: cam.deviceId } }
-          });
+        if (previewStream) {
+          previewStream.getTracks().forEach(t => t.stop());
+          previewStream = null;
+        }
+        let candidateStream = null;
+        if (!cameraPermission) {
+          candidateStream = await navigator.mediaDevices.getUserMedia({ video: true });
+          cameraPermission = true;
+          const trackLabel = candidateStream.getVideoTracks()[0]?.label;
+          if (isMatchingPreviewLabel(trackLabel)) {
+            previewStream = candidateStream;
+          } else {
+            candidateStream.getTracks().forEach(t => t.stop());
+            candidateStream = null;
+          }
+        }
+        if (!previewStream) {
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          const cam = devices.find(d => d.kind === 'videoinput' && isMatchingPreviewLabel(d.label));
+          if (cam) {
+            previewStream = await navigator.mediaDevices.getUserMedia({
+              video: { deviceId: { exact: cam.deviceId } }
+            });
+          }
+        }
+        if (previewStream) {
           document.getElementById('previewVideo').srcObject = previewStream;
           document.getElementById('previewOverlay').classList.add('hidden');
+          document.getElementById('stopPreviewBtn').classList.remove('hidden');
           previewRetryCount = 0;
-        } else if (currentStatus.running && previewRetryCount < MAX_PREVIEW_RETRIES) {
+        } else if (currentStatus.running && previewEnabled && previewRetryCount < MAX_PREVIEW_RETRIES) {
           previewRetryCount++;
           previewRetryTimer = setTimeout(startPreview, 1000);
         }
       } catch (e) {
-        if (currentStatus.running && previewRetryCount < MAX_PREVIEW_RETRIES) {
+        if (currentStatus.running && previewEnabled && previewRetryCount < MAX_PREVIEW_RETRIES) {
           previewRetryCount++;
           previewRetryTimer = setTimeout(startPreview, 1000);
         }
@@ -475,9 +606,11 @@
       }
       document.getElementById('previewVideo').srcObject = null;
       document.getElementById('previewOverlay').classList.remove('hidden');
+      document.getElementById('stopPreviewBtn').classList.add('hidden');
     }
 
-    async function refreshStatus() {
+    async function refreshStatus(skipAutoPreview = false) {
+      if (isSwitching && !skipAutoPreview) return;
       try {
         const status = await api.getStatus();
         const wasRunning = currentStatus.running;
@@ -498,14 +631,23 @@
           cfg.textContent = `• ${status.config.res} @ ${status.config.fps}fps${qualityText}${rotationText}${mirrorText}${zoomText}`;
           startBtn.classList.add('hidden');
           stopBtn.classList.remove('hidden');
-          if (!wasRunning) setTimeout(startPreview, 500);
+          if (!skipAutoPreview && !wasRunning && !previewManuallyDisabled) {
+            previewEnabled = true;
+            setTimeout(startPreview, 350);
+          }
         } else {
           dot.className = 'status-dot ready';
           text.textContent = 'Ready';
           cfg.textContent = '';
           startBtn.classList.remove('hidden');
           stopBtn.classList.add('hidden');
-          if (wasRunning) stopPreview();
+          if (wasRunning && !skipAutoPreview) {
+            previewEnabled = false;
+            previewManuallyDisabled = false;
+            stopPreview();
+            document.getElementById('previewText').textContent = 'Camera preview will appear here when streaming';
+            document.getElementById('enablePreviewBtn').textContent = 'Enable Preview';
+          }
         }
       } catch (e) {
         console.error('Error refreshing status:', e);
@@ -545,7 +687,16 @@
           opt.textContent = `${d.type === 'WiFi' ? '📶' : '🔌'} ${name}${batteryInfo}`;
           sel.appendChild(opt);
         });
-        if (devices.length === 1) sel.value = devices[0].serial;
+        const authorizedDevices = devices.filter(d => d.state === 'device');
+        if (devices.length === 1) {
+          sel.value = devices[0].serial;
+        } else if (authorizedDevices.length >= 1) {
+          sel.value = authorizedDevices[0].serial;
+        }
+        const selectedDevice = devices.find(d => d.serial === sel.value);
+        if (selectedDevice && selectedDevice.state === 'device') {
+          await detectCameras();
+        }
       } catch (e) {
         sel.innerHTML = '<option value="">Error</option>';
         console.error('Error refreshing devices:', e);
@@ -586,7 +737,10 @@
           opt.textContent = `${c.facing === 'back' ? '📷' : '🤳'} ${id} (${c.facing})`;
           camSel.appendChild(opt);
         });
-        camSel.onchange = updateCameraOpts;
+        camSel.onchange = () => {
+          updateCameraOpts();
+          scheduleLiveSwitch();
+        };
         camSel.value = ids.find(id => cameras[id].facing === 'back') || ids[0];
         updateCameraOpts();
       } catch (e) {
@@ -626,16 +780,266 @@
       fpsSel.value = cam.fps.find(f => f === '30') || cam.fps[cam.fps.length - 1];
     }
 
+    function formatZoomValue(raw) {
+      const n = Number.parseFloat(raw);
+      return `${Number.isFinite(n) ? n.toFixed(1) : '1.0'}x`;
+    }
+
+    function updateZoomLabel() {
+      const slider = document.getElementById('zoomSlider');
+      document.getElementById('zoomValueLabel').textContent = formatZoomValue(slider.value);
+    }
+
+    function updateImageLabels() {
+      const b = Number.parseFloat(document.getElementById('brightnessSlider').value) || 0;
+      const c = Number.parseFloat(document.getElementById('contrastSlider').value) || 1;
+      const s = Number.parseFloat(document.getElementById('saturationSlider').value) || 1;
+      const t = Number.parseFloat(document.getElementById('toneBoostSlider').value) || 0;
+      document.getElementById('brightnessLabel').textContent = (b > 0 ? `+${b}` : `${b}`);
+      document.getElementById('contrastLabel').textContent = `${c.toFixed(2)}x`;
+      document.getElementById('saturationLabel').textContent = `${s.toFixed(2)}x`;
+      document.getElementById('toneBoostLabel').textContent = `${Math.round(t)}%`;
+    }
+
+    function getStreamOptions() {
+      return {
+        serial: document.getElementById('deviceSelect').value || undefined,
+        cameraId: document.getElementById('cameraSelect').value,
+        resolution: document.getElementById('resolutionSelect').value,
+        fps: document.getElementById('fpsSelect').value,
+        rotation: document.getElementById('rotationSelect').value,
+        quality: document.getElementById('qualitySelect').value,
+        mirror: document.getElementById('mirrorSelect').value,
+        zoom: formatZoomValue(document.getElementById('zoomSlider').value),
+        brightness: Number.parseFloat(document.getElementById('brightnessSlider').value) || 0,
+        contrast: Number.parseFloat(document.getElementById('contrastSlider').value) || 1,
+        saturation: Number.parseFloat(document.getElementById('saturationSlider').value) || 1,
+        toneBoost: (Number.parseFloat(document.getElementById('toneBoostSlider').value) || 0) / 100,
+      };
+    }
+
+    function scheduleLiveEffects() {
+      updateZoomLabel();
+      updateImageLabels();
+      if (!currentStatus.running) return;
+      if (effectsDebounceTimer) clearTimeout(effectsDebounceTimer);
+      effectsDebounceTimer = setTimeout(() => {
+        effectsDebounceTimer = null;
+        void applyLiveEffects();
+      }, 20);
+    }
+
+    async function applyLiveEffects() {
+      if (!currentStatus.running) return;
+      const { rotation, mirror, zoom, brightness, contrast, saturation, toneBoost } = getStreamOptions();
+      try {
+        const res = await api.updateLiveEffects({ rotation, mirror, zoom, brightness, contrast, saturation, toneBoost });
+        if (res.success && res.mode === 'realtime') {
+          await refreshStatus(true);
+          return;
+        }
+        // Fallback for non-FX mode (e.g. Windows OBS or single-v4l2 fallback).
+        await applyLiveSettings();
+      } catch (e) {
+        console.error('Error updating live effects:', e);
+      }
+    }
+
+    function resetImageTuning() {
+      document.getElementById('brightnessSlider').value = '0';
+      document.getElementById('contrastSlider').value = '1';
+      document.getElementById('saturationSlider').value = '1';
+      document.getElementById('toneBoostSlider').value = '0';
+      scheduleLiveEffects();
+    }
+
+    function applyHardwareStateToUI(caps) {
+      hwCaps = caps;
+      const statusEl = document.getElementById('hwControlStatus');
+      const afSel = document.getElementById('afModeSelect');
+      const triggerBtn = document.getElementById('focusTriggerBtn');
+      const lockBtn = document.getElementById('focusLockBtn');
+      const focusSlider = document.getElementById('focusDistSlider');
+      const focusLabel = document.getElementById('focusDistLabel');
+      const evSlider = document.getElementById('evSlider');
+      const evLabel = document.getElementById('evValueLabel');
+      const aeLockBtn = document.getElementById('aeLockBtn');
+      const awbLockBtn = document.getElementById('awbLockBtn');
+      const hdrBtn = document.getElementById('hdrBtn');
+      const stabBtn = document.getElementById('stabBtn');
+      const torchBtn = document.getElementById('torchBtn');
+
+      if (!caps || !caps.ok) {
+        statusEl.textContent = currentStatus.running
+          ? (caps?.error || 'Hardware controls unavailable for this stream.')
+          : 'Start the camera to enable hardware lens, focus, exposure & HDR controls.';
+        [afSel, triggerBtn, lockBtn, focusSlider, evSlider, aeLockBtn, awbLockBtn, hdrBtn, stabBtn, torchBtn].forEach(el => {
+          el.disabled = true;
+        });
+        focusLabel.textContent = 'Auto';
+        return;
+      }
+
+      const afModes = Array.isArray(caps.afModes) ? caps.afModes : [];
+      const minFocusDist = Number(caps.minFocusDist || 0);
+      const canAf = afModes.some(m => m === 1 || m === 3 || m === 4);
+      const canManualFocus = afModes.includes(0) && minFocusDist > 0;
+
+      statusEl.textContent = canManualFocus
+        ? `Camera ${caps.cameraId}: Auto-Focus, Focus Lock & Manual Focus ready`
+        : `Camera ${caps.cameraId}: Fixed-focus lens (Exposure, HDR & Locks ready)`;
+
+      afSel.disabled = !canAf && !canManualFocus;
+      triggerBtn.disabled = !afModes.includes(1);
+      lockBtn.disabled = !canAf;
+      lockBtn.textContent = caps.focusLocked ? '🔒 Locked' : '🔓 Lock';
+      lockBtn.className = caps.focusLocked ? 'btn btn-primary' : 'btn btn-ghost';
+
+      if (caps.afMode === 0) afSel.value = 'manual';
+      else if (caps.afMode === 1) afSel.value = 'auto';
+      else afSel.value = 'continuous';
+
+      focusSlider.disabled = !canManualFocus;
+      if (canManualFocus) {
+        focusSlider.min = '0';
+        focusSlider.max = minFocusDist.toFixed(1);
+        focusSlider.step = (minFocusDist / 50).toFixed(2);
+        focusSlider.value = String(Number(caps.focusDist || 0));
+        focusLabel.textContent = caps.afMode === 0 ? `${Number(caps.focusDist || 0).toFixed(1)} D` : 'Auto';
+      } else {
+        focusSlider.value = '0';
+        focusLabel.textContent = 'Fixed lens';
+      }
+
+      const aeMin = Number(caps.aeMin || 0);
+      const aeMax = Number(caps.aeMax || 0);
+      evSlider.disabled = aeMin >= aeMax;
+      evSlider.min = String(aeMin);
+      evSlider.max = String(aeMax);
+      evSlider.value = String(Number(caps.ev || 0));
+      const evVal = Number(caps.ev || 0);
+      evLabel.textContent = evVal > 0 ? `+${evVal}` : `${evVal}`;
+
+      aeLockBtn.disabled = !caps.aeLockAvail;
+      aeLockBtn.textContent = caps.aeLock ? '🔒 AE Locked' : '🔓 Lock AE';
+      aeLockBtn.className = caps.aeLock ? 'btn btn-primary' : 'btn btn-ghost';
+
+      awbLockBtn.disabled = !caps.awbLockAvail;
+      awbLockBtn.textContent = caps.awbLock ? '🔒 WB Locked' : '🔓 Lock WB';
+      awbLockBtn.className = caps.awbLock ? 'btn btn-primary' : 'btn btn-ghost';
+
+      hdrBtn.disabled = !caps.hdrAvail;
+      hdrBtn.textContent = caps.hdr ? 'HDR: On' : 'HDR: Off';
+      hdrBtn.className = caps.hdr ? 'btn btn-primary' : 'btn btn-ghost';
+
+      stabBtn.disabled = !caps.stabAvail;
+      stabBtn.textContent = caps.stab ? 'Stab: On' : 'Stab: Off';
+      stabBtn.className = caps.stab ? 'btn btn-primary' : 'btn btn-ghost';
+
+      torchBtn.disabled = !caps.flashAvail;
+      torchBtn.textContent = caps.torch ? '🔦 On' : '🔦 Off';
+      torchBtn.className = caps.torch ? 'btn btn-primary' : 'btn btn-ghost';
+    }
+
+    async function refreshHardwareControls() {
+      if (!currentStatus.running) {
+        applyHardwareStateToUI(null);
+        return;
+      }
+      try {
+        const caps = await api.getCameraControls();
+        applyHardwareStateToUI(caps);
+      } catch (e) {
+        console.error('Error getting camera controls:', e);
+      }
+    }
+
+    async function sendHwCommand(cmd, arg) {
+      try {
+        const res = await api.setCameraControl(cmd, arg);
+        if (res && res.ok) {
+          applyHardwareStateToUI(res);
+        } else if (res && res.error) {
+          showMessage('controlsMessage', res.error, true);
+        }
+      } catch (e) {
+        showMessage('controlsMessage', 'Control command failed', true);
+      }
+    }
+
+    function triggerFocus() { void sendHwCommand('FOCUS_TRIGGER'); }
+    function toggleFocusLock() { void sendHwCommand('FOCUS_LOCK', hwCaps?.focusLocked ? '0' : '1'); }
+    function toggleAeLock() { void sendHwCommand('AE_LOCK', hwCaps?.aeLock ? '0' : '1'); }
+    function toggleAwbLock() { void sendHwCommand('AWB_LOCK', hwCaps?.awbLock ? '0' : '1'); }
+    function toggleHdr() { void sendHwCommand('HDR', hwCaps?.hdr ? '0' : '1'); }
+    function toggleStab() { void sendHwCommand('STAB', hwCaps?.stab ? '0' : '1'); }
+    function toggleTorch() { void sendHwCommand('TORCH', hwCaps?.torch ? '0' : '1'); }
+
+    function scheduleHwSlider(cmd, value) {
+      if (hwCommandTimer) clearTimeout(hwCommandTimer);
+      hwCommandTimer = setTimeout(() => {
+        hwCommandTimer = null;
+        void sendHwCommand(cmd, String(value));
+      }, 20);
+    }
+
+    function scheduleLiveSwitch() {
+      if (!currentStatus.running) return;
+      if (switchDebounceTimer) clearTimeout(switchDebounceTimer);
+      switchDebounceTimer = setTimeout(() => {
+        switchDebounceTimer = null;
+        void applyLiveSettings();
+      }, 20);
+    }
+
+    async function applyLiveSettings() {
+      if (!currentStatus.running) return;
+      const options = getStreamOptions();
+      if (!options.cameraId || !options.resolution || !options.fps) return;
+
+      if (isSwitching) {
+        pendingSwitch = true;
+        return;
+      }
+
+      isSwitching = true;
+      const shouldResumePreview = previewEnabled;
+      const stopBtn = document.getElementById('stopBtn');
+      stopBtn.disabled = true;
+      stopPreview();
+      if (shouldResumePreview) {
+        document.getElementById('previewText').textContent = 'Switching camera / settings...';
+      }
+      showMessage('cameraMessage', 'Switching camera / settings...');
+
+      try {
+        const res = await api.restartStream(options);
+        await refreshStatus(true);
+        if (res.success) {
+          showMessage('cameraMessage', runtimeInfo?.output === 'obs' ? 'Camera window updated' : 'Updated');
+          void refreshHardwareControls();
+          if (shouldResumePreview && previewEnabled) {
+            setTimeout(() => { void startPreview(); }, 350);
+          }
+        } else {
+          showMessage('cameraMessage', res.error || 'Failed to switch', true);
+        }
+      } catch (e) {
+        showMessage('cameraMessage', 'Error switching settings', true);
+        console.error('Error switching settings:', e);
+      } finally {
+        stopBtn.disabled = false;
+        isSwitching = false;
+        if (pendingSwitch) {
+          pendingSwitch = false;
+          void applyLiveSettings();
+        }
+      }
+    }
+
     async function startStream() {
-      const serial = document.getElementById('deviceSelect').value || undefined;
-      const cameraId = document.getElementById('cameraSelect').value;
-      const resolution = document.getElementById('resolutionSelect').value;
-      const fps = document.getElementById('fpsSelect').value;
-      const rotation = document.getElementById('rotationSelect').value;
-      const quality = document.getElementById('qualitySelect').value;
-      const mirror = document.getElementById('mirrorSelect').value;
-      const zoom = document.getElementById('zoomSelect').value;
-      if (!cameraId || !resolution || !fps) {
+      const options = getStreamOptions();
+      if (!options.cameraId || !options.resolution || !options.fps) {
         showMessage('cameraMessage', 'Select camera, resolution & FPS', true);
         return;
       }
@@ -643,13 +1047,18 @@
       btn.disabled = true;
       btn.innerHTML = '<span class="loader"></span>';
       try {
-        const res = await api.startStream({ cameraId, resolution, fps, serial, rotation, quality, mirror, zoom });
+        const res = await api.startStream(options);
         if (res.success) {
+          previewEnabled = true;
+          previewManuallyDisabled = false;
+          document.getElementById('previewText').textContent = 'Starting preview...';
           const message = runtimeInfo?.output === 'obs'
             ? 'Camera window started. Start OBS Virtual Camera.'
             : 'Stream started';
           showMessage('cameraMessage', message);
-          refreshStatus();
+          await refreshStatus(true);
+          void refreshHardwareControls();
+          setTimeout(() => { void startPreview(); }, 250);
         } else {
           showMessage('cameraMessage', res.error || 'Failed', true);
         }
@@ -667,8 +1076,14 @@
       btn.innerHTML = '<span class="loader"></span>';
       try {
         await api.stopStream();
+        previewEnabled = false;
+        previewManuallyDisabled = false;
+        stopPreview();
+        document.getElementById('previewText').textContent = 'Camera preview will appear here when streaming';
+        document.getElementById('enablePreviewBtn').textContent = 'Enable Preview';
         showMessage('cameraMessage', 'Stopped');
-        refreshStatus();
+        applyHardwareStateToUI(null);
+        await refreshStatus(true);
       } catch (e) {
         showMessage('cameraMessage', 'Error', true);
         console.error('Error stopping stream:', e);
@@ -777,6 +1192,34 @@
     }
 
     // Initialize
+    document.getElementById('deviceSelect').addEventListener('change', () => {
+      const serial = document.getElementById('deviceSelect').value;
+      if (serial) void detectCameras();
+    });
+    ['resolutionSelect', 'fpsSelect', 'qualitySelect'].forEach(id => {
+      document.getElementById(id).addEventListener('change', scheduleLiveSwitch);
+    });
+    ['rotationSelect', 'mirrorSelect'].forEach(id => {
+      document.getElementById(id).addEventListener('change', scheduleLiveEffects);
+    });
+    document.getElementById('zoomSlider').addEventListener('input', scheduleLiveEffects);
+    ['brightnessSlider', 'contrastSlider', 'saturationSlider', 'toneBoostSlider'].forEach(id => {
+      document.getElementById(id).addEventListener('input', scheduleLiveEffects);
+    });
+    document.getElementById('afModeSelect').addEventListener('change', e => {
+      void sendHwCommand('AF_MODE', e.target.value);
+    });
+    document.getElementById('focusDistSlider').addEventListener('input', e => {
+      document.getElementById('focusDistLabel').textContent = `${Number.parseFloat(e.target.value).toFixed(1)} D`;
+      scheduleHwSlider('FOCUS_DIST', e.target.value);
+    });
+    document.getElementById('evSlider').addEventListener('input', e => {
+      const v = Number.parseInt(e.target.value, 10) || 0;
+      document.getElementById('evValueLabel').textContent = v > 0 ? `+${v}` : `${v}`;
+      scheduleHwSlider('EV', v);
+    });
+    updateZoomLabel();
+    updateImageLabels();
     initialize();
     setInterval(refreshStatus, 2000);
   </script>

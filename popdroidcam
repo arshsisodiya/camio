@@ -161,8 +161,18 @@ cmd_start() {
     done
 
     if ! adb devices 2>/dev/null | grep -q "\sdevice$"; then
+        if command -v avahi-browse >/dev/null 2>&1; then
+            while IFS=';' read -r tag _ proto _ _ _ _ ip port _; do
+                if [ "$tag" = "=" ] && [ "$proto" = "IPv4" ] && [ -n "$ip" ] && [[ "$port" =~ ^[0-9]+$ ]]; then
+                    adb connect "$ip:$port" >/dev/null 2>&1 || true
+                fi
+            done < <(timeout 3 avahi-browse -trp _adb-tls-connect._tcp 2>/dev/null || true)
+        fi
+    fi
+
+    if ! adb devices 2>/dev/null | grep -q "\sdevice$"; then
         echo -e "${RED}No Android device connected or authorized.${NC}"
-        echo "Enable USB debugging and reconnect your phone."
+        echo "Enable USB or Wireless debugging and reconnect your phone."
         exit 1
     fi
 

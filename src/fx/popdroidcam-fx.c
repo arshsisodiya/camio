@@ -1,0 +1,566 @@
+#define _POSIX_C_SOURCE 200809L
+#include <errno.h>
+#include <fcntl.h>
+#include <linux/videodev2.h>
+#include <poll.h>
+#include <signal.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
+
+#include <libswscale/swscale.h>
+
+static volatile sig_atomic_t g_running = 1;
+static volatile sig_atomic_t g_release_input = 0;
+
+static void handle_stop(int sig) {
+    (void)sig;
+    g_running = 0;
+}
+
+static void handle_release(int sig) {
+    (void)sig;
+    g_release_input = 1;
+}
+
+static int xioctl(int fd, unsigned long request, void *arg) {
+    int r;
+    do {
+        r = ioctl(fd, request, arg);
+    } while (r == -1 && errno == EINTR);
+    return r;
+}
+
+static void sleep_ms(int ms) {
+    struct timespec ts = { ms / 1000, (ms % 1000) * 1000000L };
+    nanosleep(&ts, NULL);
+}
+
+static int even_clamp(int v, int min_v, int max_v) {
+    if (v < min_v) v = min_v;
+    if (v > max_v) v = max_v;
+    v &= ~1;
+    if (v < min_v) v = min_v;
+    return v;
+}
+
+static uint8_t clamp_u8(double v) {
+    if (v <= 0.0) return 0;
+    if (v >= 255.0) return 255;
+    return (uint8_t)(v + 0.5);
+}
+
+typedef struct {
+    double zoom;
+    int mirror;
+    int rotation;
+    double brightness;
+    double contrast;
+    double saturation;
+    double tone_boost;
+    int y_lut_active;
+    int uv_lut_active;
+    uint8_t y_lut[256];
+    uint8_t uv_lut[256];
+    long mtime_sec;
+    long mtime_nsec;
+    int has_mtime;
+} FxConfig;
+
+static void rebuild_luts(FxConfig *cfg) {
+    cfg->y_lut_active = (cfg->brightness != 0.0 || cfg->contrast != 1.0 || cfg->tone_boost > 0.001);
+    cfg->uv_lut_active = (cfg->saturation != 1.0);
+
+    for (int i = 0; i < 256; i++) {
+        double yn = i / 255.0;
+        if (cfg->tone_boost > 0.001) {
+            double inv = 1.0 - yn;
+            yn = yn + (cfg->tone_boost * 0.45) * yn * inv * inv;
+            if (yn > 1.0) yn = 1.0;
+        }
+        double yv = (yn * 255.0 - 128.0) * cfg->contrast + 128.0 + cfg->brightness;
+        cfg->y_lut[i] = clamp_u8(yv);
+
+        double uv = (i - 128.0) * cfg->saturation + 128.0;
+        cfg->uv_lut[i] = clamp_u8(uv);
+    }
+}
+
+static void load_fx_config(const char *path, FxConfig *cfg) {
+    struct stat st;
+    if (stat(path, &st) != 0) return;
+    if (cfg->has_mtime &&
+        st.st_mtim.tv_sec == cfg->mtime_sec &&
+        st.st_mtim.tv_nsec == cfg->mtime_nsec) {
+        return;
+    }
+
+    FILE *fp = fopen(path, "r");
+    if (!fp) return;
+
+    double zoom = cfg->zoom;
+    int mirror = cfg->mirror;
+    int rotation = cfg->rotation;
+    double brightness = cfg->brightness;
+    double contrast = cfg->contrast;
+    double saturation = cfg->saturation;
+    double tone_boost = cfg->tone_boost;
+
+    char line[256];
+    while (fgets(line, sizeof(line), fp)) {
+        char *eq = strchr(line, '=');
+        if (!eq) continue;
+        *eq = '\0';
+        char *key = line;
+        char *val = eq + 1;
+        size_t len = strlen(val);
+        while (len > 0 && (val[len - 1] == '\n' || val[len - 1] == '\r' || val[len - 1] == ' ')) {
+            val[--len] = '\0';
+        }
+        if (strcmp(key, "zoom") == 0) {
+            double z = strtod(val, NULL);
+            if (z >= 1.0 && z <= 4.0) zoom = z;
+        } else if (strcmp(key, "mirror") == 0) {
+            mirror = (strcmp(val, "1") == 0 || strcmp(val, "on") == 0 || strcmp(val, "true") == 0) ? 1 : 0;
+        } else if (strcmp(key, "rotation") == 0) {
+            int r = atoi(val);
+            if (r == 0 || r == 90 || r == 180 || r == 270) rotation = r;
+        } else if (strcmp(key, "brightness") == 0) {
+            double b = strtod(val, NULL);
+            if (b >= -80.0 && b <= 80.0) brightness = b;
+        } else if (strcmp(key, "contrast") == 0) {
+            double c = strtod(val, NULL);
+            if (c >= 0.5 && c <= 2.0) contrast = c;
+        } else if (strcmp(key, "saturation") == 0) {
+            double s = strtod(val, NULL);
+            if (s >= 0.0 && s <= 2.0) saturation = s;
+        } else if (strcmp(key, "tone_boost") == 0) {
+            double t = strtod(val, NULL);
+            if (t >= 0.0 && t <= 1.0) tone_boost = t;
+        }
+    }
+    fclose(fp);
+
+    cfg->zoom = zoom;
+    cfg->mirror = mirror;
+    cfg->rotation = rotation;
+    cfg->brightness = brightness;
+    cfg->contrast = contrast;
+    cfg->saturation = saturation;
+    cfg->tone_boost = tone_boost;
+    cfg->mtime_sec = st.st_mtim.tv_sec;
+    cfg->mtime_nsec = st.st_mtim.tv_nsec;
+    cfg->has_mtime = 1;
+    rebuild_luts(cfg);
+}
+
+static void apply_luts_yu12(uint8_t *buf, size_t y_size, size_t uv_size, const FxConfig *cfg) {
+    if (cfg->y_lut_active) {
+        const uint8_t *lut = cfg->y_lut;
+        for (size_t i = 0; i < y_size; i++) {
+            buf[i] = lut[buf[i]];
+        }
+    }
+    if (cfg->uv_lut_active) {
+        const uint8_t *lut = cfg->uv_lut;
+        uint8_t *uv = buf + y_size;
+        size_t total_uv = uv_size * 2;
+        for (size_t i = 0; i < total_uv; i++) {
+            uv[i] = lut[uv[i]];
+        }
+    }
+}
+
+static void transform_plane(
+    const uint8_t *src, int sw, int sh, int src_stride,
+    uint8_t *dst, int dw, int dh, int dst_stride,
+    int rotation, int mirror
+) {
+    if (rotation == 0 && !mirror) {
+        if (src_stride == dst_stride && sw == dw) {
+            memcpy(dst, src, (size_t)dst_stride * (size_t)dh);
+        } else {
+            for (int y = 0; y < sh; y++) {
+                memcpy(dst + y * dst_stride, src + y * src_stride, (size_t)sw);
+            }
+        }
+        return;
+    }
+
+    if (rotation == 0 && mirror) {
+        for (int dy = 0; dy < dh; dy++) {
+            const uint8_t *srow = src + dy * src_stride;
+            uint8_t *drow = dst + dy * dst_stride;
+            for (int dx = 0; dx < dw; dx++) {
+                drow[dx] = srow[sw - 1 - dx];
+            }
+        }
+        return;
+    }
+
+    if (rotation == 180) {
+        for (int dy = 0; dy < dh; dy++) {
+            const uint8_t *srow = src + (sh - 1 - dy) * src_stride;
+            uint8_t *drow = dst + dy * dst_stride;
+            if (mirror) {
+                memcpy(drow, srow, (size_t)dw);
+            } else {
+                for (int dx = 0; dx < dw; dx++) {
+                    drow[dx] = srow[sw - 1 - dx];
+                }
+            }
+        }
+        return;
+    }
+
+    if (rotation == 90) {
+        for (int dy = 0; dy < dh; dy++) {
+            uint8_t *drow = dst + dy * dst_stride;
+            for (int dx = 0; dx < dw; dx++) {
+                int sy = mirror ? dx : (sh - 1 - dx);
+                drow[dx] = src[sy * src_stride + dy];
+            }
+        }
+        return;
+    }
+
+    /* rotation == 270 */
+    for (int dy = 0; dy < dh; dy++) {
+        uint8_t *drow = dst + dy * dst_stride;
+        int sx = sw - 1 - dy;
+        for (int dx = 0; dx < dw; dx++) {
+            int sy = mirror ? (sh - 1 - dx) : dx;
+            drow[dx] = src[sy * src_stride + sx];
+        }
+    }
+}
+
+static void fill_yu12_black(uint8_t *buf, int w, int h) {
+    size_t y_size = (size_t)w * (size_t)h;
+    size_t uv_size = y_size / 4;
+    memset(buf, 16, y_size);
+    memset(buf + y_size, 128, uv_size * 2);
+}
+
+typedef struct {
+    void *start;
+    size_t length;
+} MmapBuffer;
+
+static int write_all(int fd, const uint8_t *buf, size_t len) {
+    size_t off = 0;
+    while (off < len) {
+        ssize_t n = write(fd, buf + off, len - off);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return -1;
+        }
+        off += (size_t)n;
+    }
+    return 0;
+}
+
+static int open_output_device(const char *path, int w, int h) {
+    int fd = open(path, O_RDWR);
+    if (fd < 0) {
+        perror("open output device");
+        return -1;
+    }
+
+    struct v4l2_format fmt;
+    memset(&fmt, 0, sizeof(fmt));
+    fmt.type = V4L2_BUF_TYPE_VIDEO_OUTPUT;
+    fmt.fmt.pix.width = (uint32_t)w;
+    fmt.fmt.pix.height = (uint32_t)h;
+    fmt.fmt.pix.pixelformat = V4L2_PIX_FMT_YUV420;
+    fmt.fmt.pix.field = V4L2_FIELD_NONE;
+    fmt.fmt.pix.bytesperline = (uint32_t)w;
+    fmt.fmt.pix.sizeimage = (uint32_t)(w * h * 3 / 2);
+    fmt.fmt.pix.colorspace = V4L2_COLORSPACE_SRGB;
+
+    if (xioctl(fd, VIDIOC_S_FMT, &fmt) < 0) {
+        perror("VIDIOC_S_FMT output");
+        close(fd);
+        return -1;
+    }
+    return fd;
+}
+
+int main(int argc, char **argv) {
+    if (argc < 6) {
+        fprintf(stderr, "Usage: %s <input_dev> <output_dev> <out_w> <out_h> <control_file>\n", argv[0]);
+        return 1;
+    }
+
+    const char *in_path = argv[1];
+    const char *out_path = argv[2];
+    int out_w = even_clamp(atoi(argv[3]), 160, 4096);
+    int out_h = even_clamp(atoi(argv[4]), 120, 4096);
+    const char *ctrl_path = argv[5];
+
+    struct sigaction sa_stop = {0};
+    sa_stop.sa_handler = handle_stop;
+    sigaction(SIGTERM, &sa_stop, NULL);
+    sigaction(SIGINT, &sa_stop, NULL);
+
+    struct sigaction sa_rel = {0};
+    sa_rel.sa_handler = handle_release;
+    sigaction(SIGUSR1, &sa_rel, NULL);
+
+    int out_fd = open_output_device(out_path, out_w, out_h);
+    if (out_fd < 0) return 1;
+
+    size_t out_y_size = (size_t)out_w * (size_t)out_h;
+    size_t out_uv_size = out_y_size / 4;
+    size_t out_frame_size = out_y_size + out_uv_size * 2;
+    uint8_t *out_buf = malloc(out_frame_size);
+    if (!out_buf) {
+        close(out_fd);
+        return 1;
+    }
+    fill_yu12_black(out_buf, out_w, out_h);
+
+    FxConfig cfg = {
+        .zoom = 1.0,
+        .mirror = 0,
+        .rotation = 0,
+        .brightness = 0.0,
+        .contrast = 1.0,
+        .saturation = 1.0,
+        .tone_boost = 0.0,
+        .has_mtime = 0,
+    };
+    rebuild_luts(&cfg);
+    load_fx_config(ctrl_path, &cfg);
+
+    uint8_t *rot_buf = NULL;
+    size_t rot_buf_cap = 0;
+
+    struct SwsContext *sws = NULL;
+    int cached_cw = 0, cached_ch = 0, cached_fw = 0, cached_fh = 0;
+
+    while (g_running) {
+        g_release_input = 0;
+
+        int in_fd = open(in_path, O_RDWR | O_NONBLOCK);
+        if (in_fd < 0) {
+            sleep_ms(50);
+            continue;
+        }
+
+        struct v4l2_format in_fmt;
+        memset(&in_fmt, 0, sizeof(in_fmt));
+        in_fmt.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+        if (xioctl(in_fd, VIDIOC_G_FMT, &in_fmt) < 0 ||
+            in_fmt.fmt.pix.pixelformat != V4L2_PIX_FMT_YUV420 ||
+            in_fmt.fmt.pix.width < 16 || in_fmt.fmt.pix.height < 16) {
+            close(in_fd);
+            sleep_ms(50);
+            continue;
+        }
+
+        int in_w = (int)in_fmt.fmt.pix.width;
+        int in_h = (int)in_fmt.fmt.pix.height;
+        size_t in_y_size = (size_t)in_w * (size_t)in_h;
+        size_t in_uv_size = in_y_size / 4;
+        size_t needed_rot = in_y_size + in_uv_size * 2;
+        if (needed_rot > rot_buf_cap) {
+            uint8_t *nb = realloc(rot_buf, needed_rot);
+            if (!nb) {
+                close(in_fd);
+                break;
+            }
+            rot_buf = nb;
+            rot_buf_cap = needed_rot;
+        }
+
+        struct v4l2_requestbuffers req;
+        memset(&req, 0, sizeof(req));
+        req.count = 4;
+        req.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+        req.memory = V4L2_MEMORY_MMAP;
+        if (xioctl(in_fd, VIDIOC_REQBUFS, &req) < 0 || req.count == 0) {
+            close(in_fd);
+            sleep_ms(50);
+            continue;
+        }
+
+        MmapBuffer *bufs = calloc(req.count, sizeof(MmapBuffer));
+        if (!bufs) {
+            close(in_fd);
+            break;
+        }
+
+        int mapped = 1;
+        for (uint32_t i = 0; i < req.count; i++) {
+            struct v4l2_buffer buf;
+            memset(&buf, 0, sizeof(buf));
+            buf.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+            buf.memory = V4L2_MEMORY_MMAP;
+            buf.index = i;
+            if (xioctl(in_fd, VIDIOC_QUERYBUF, &buf) < 0) {
+                mapped = 0;
+                break;
+            }
+            bufs[i].length = buf.length;
+            bufs[i].start = mmap(NULL, buf.length, PROT_READ | PROT_WRITE, MAP_SHARED, in_fd, buf.m.offset);
+            if (bufs[i].start == MAP_FAILED) {
+                bufs[i].start = NULL;
+                mapped = 0;
+                break;
+            }
+            if (xioctl(in_fd, VIDIOC_QBUF, &buf) < 0) {
+                mapped = 0;
+                break;
+            }
+        }
+
+        enum v4l2_buf_type type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+        if (!mapped || xioctl(in_fd, VIDIOC_STREAMON, &type) < 0) {
+            for (uint32_t i = 0; i < req.count; i++) {
+                if (bufs[i].start) munmap(bufs[i].start, bufs[i].length);
+            }
+            free(bufs);
+            close(in_fd);
+            sleep_ms(50);
+            continue;
+        }
+
+        while (g_running && !g_release_input) {
+            struct pollfd pfd = { .fd = in_fd, .events = POLLIN };
+            int pr = poll(&pfd, 1, 200);
+            if (pr < 0) {
+                if (errno == EINTR) continue;
+                break;
+            }
+            if (pr == 0) continue;
+            if (pfd.revents & (POLLERR | POLLHUP | POLLNVAL)) break;
+            if (!(pfd.revents & POLLIN)) continue;
+
+            struct v4l2_buffer buf;
+            memset(&buf, 0, sizeof(buf));
+            buf.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+            buf.memory = V4L2_MEMORY_MMAP;
+            if (xioctl(in_fd, VIDIOC_DQBUF, &buf) < 0) {
+                if (errno == EAGAIN) continue;
+                break;
+            }
+
+            if (buf.index < req.count && buf.bytesused >= needed_rot) {
+                load_fx_config(ctrl_path, &cfg);
+
+                const uint8_t *src_y = (const uint8_t *)bufs[buf.index].start;
+                const uint8_t *src_u = src_y + in_y_size;
+                const uint8_t *src_v = src_u + in_uv_size;
+
+                int rot = cfg.rotation;
+                int mir = cfg.mirror;
+                double zoom = cfg.zoom;
+
+                int rot_w = (rot == 90 || rot == 270) ? in_h : in_w;
+                int rot_h = (rot == 90 || rot == 270) ? in_w : in_h;
+
+                if (zoom <= 1.001 && rot_w == out_w && rot_h == out_h) {
+                    transform_plane(src_y, in_w, in_h, in_w, out_buf, out_w, out_h, out_w, rot, mir);
+                    transform_plane(src_u, in_w / 2, in_h / 2, in_w / 2, out_buf + out_y_size, out_w / 2, out_h / 2, out_w / 2, rot, mir);
+                    transform_plane(src_v, in_w / 2, in_h / 2, in_w / 2, out_buf + out_y_size + out_uv_size, out_w / 2, out_h / 2, out_w / 2, rot, mir);
+                } else {
+                    uint8_t *ry = rot_buf;
+                    uint8_t *ru = ry + in_y_size;
+                    uint8_t *rv = ru + in_uv_size;
+
+                    transform_plane(src_y, in_w, in_h, in_w, ry, rot_w, rot_h, rot_w, rot, mir);
+                    transform_plane(src_u, in_w / 2, in_h / 2, in_w / 2, ru, rot_w / 2, rot_h / 2, rot_w / 2, rot, mir);
+                    transform_plane(src_v, in_w / 2, in_h / 2, in_w / 2, rv, rot_w / 2, rot_h / 2, rot_w / 2, rot, mir);
+
+                    int crop_w = even_clamp((int)(rot_w / zoom + 0.5), 16, rot_w);
+                    int crop_h = even_clamp((int)(rot_h / zoom + 0.5), 16, rot_h);
+                    int crop_x = even_clamp((rot_w - crop_w) / 2, 0, rot_w - crop_w);
+                    int crop_y = even_clamp((rot_h - crop_h) / 2, 0, rot_h - crop_h);
+
+                    int fit_w, fit_h, off_x, off_y;
+                    if ((long long)crop_w * out_h == (long long)crop_h * out_w) {
+                        fit_w = out_w;
+                        fit_h = out_h;
+                        off_x = 0;
+                        off_y = 0;
+                    } else if ((long long)crop_w * out_h < (long long)crop_h * out_w) {
+                        fit_h = out_h;
+                        fit_w = even_clamp((int)((long long)out_h * crop_w / crop_h), 16, out_w);
+                        off_x = even_clamp((out_w - fit_w) / 2, 0, out_w - fit_w);
+                        off_y = 0;
+                    } else {
+                        fit_w = out_w;
+                        fit_h = even_clamp((int)((long long)out_w * crop_h / crop_w), 16, out_h);
+                        off_x = 0;
+                        off_y = even_clamp((out_h - fit_h) / 2, 0, out_h - fit_h);
+                    }
+
+                    if (!sws || cached_cw != crop_w || cached_ch != crop_h || cached_fw != fit_w || cached_fh != fit_h) {
+                        if (sws) sws_freeContext(sws);
+                        sws = sws_getContext(
+                            crop_w, crop_h, AV_PIX_FMT_YUV420P,
+                            fit_w, fit_h, AV_PIX_FMT_YUV420P,
+                            SWS_FAST_BILINEAR, NULL, NULL, NULL
+                        );
+                        cached_cw = crop_w;
+                        cached_ch = crop_h;
+                        cached_fw = fit_w;
+                        cached_fh = fit_h;
+                        if (fit_w < out_w || fit_h < out_h) {
+                            fill_yu12_black(out_buf, out_w, out_h);
+                        }
+                    }
+
+                    if (sws) {
+                        const uint8_t *src_slices[3] = {
+                            ry + (size_t)crop_y * rot_w + crop_x,
+                            ru + (size_t)(crop_y / 2) * (rot_w / 2) + (crop_x / 2),
+                            rv + (size_t)(crop_y / 2) * (rot_w / 2) + (crop_x / 2),
+                        };
+                        int src_strides[3] = { rot_w, rot_w / 2, rot_w / 2 };
+
+                        uint8_t *dst_slices[3] = {
+                            out_buf + (size_t)off_y * out_w + off_x,
+                            out_buf + out_y_size + (size_t)(off_y / 2) * (out_w / 2) + (off_x / 2),
+                            out_buf + out_y_size + out_uv_size + (size_t)(off_y / 2) * (out_w / 2) + (off_x / 2),
+                        };
+                        int dst_strides[3] = { out_w, out_w / 2, out_w / 2 };
+
+                        sws_scale(sws, src_slices, src_strides, 0, crop_h, dst_slices, dst_strides);
+                    }
+                }
+
+                apply_luts_yu12(out_buf, out_y_size, out_uv_size, &cfg);
+                write_all(out_fd, out_buf, out_frame_size);
+            }
+
+            if (xioctl(in_fd, VIDIOC_QBUF, &buf) < 0) {
+                break;
+            }
+        }
+
+        xioctl(in_fd, VIDIOC_STREAMOFF, &type);
+        for (uint32_t i = 0; i < req.count; i++) {
+            if (bufs[i].start) munmap(bufs[i].start, bufs[i].length);
+        }
+        free(bufs);
+        memset(&req, 0, sizeof(req));
+        req.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+        req.memory = V4L2_MEMORY_MMAP;
+        xioctl(in_fd, VIDIOC_REQBUFS, &req);
+        close(in_fd);
+    }
+
+    if (sws) sws_freeContext(sws);
+    free(rot_buf);
+    free(out_buf);
+    close(out_fd);
+    return 0;
+}
