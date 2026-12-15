@@ -1,6 +1,7 @@
 venv/*
 build_scrcpy/*
 scrcpy-server-src/
+.agents/chat-history/
 #python project gitignore
 __pycache__/
 *.pyc
