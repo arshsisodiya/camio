@@ -900,6 +900,146 @@ export function adbKillServer(): void {
   spawnSync(resolveExecutable("adb"), ["kill-server"], { timeout: 5000, windowsHide: true });
 }
 
+export interface WirelessLatencyResult {
+  latencyMs: number | null;
+  method: "tcp" | "adb" | "unavailable";
+  error?: string;
+}
+
+const mdnsEndpointCache = new Map<string, { host: string; port: number; expiresAt: number }>();
+
+/** Extracts host and port from a wireless ADB serial like `192.168.1.50:5555` or `[::1]:5555`. */
+export function parseWirelessEndpoint(serial: string): { host: string; port: number } | null {
+  const trimmed = serial.trim();
+  if (!trimmed) return null;
+
+  const ipv6Match = trimmed.match(/^\[([^\]]+)\]:(\d{1,5})$/);
+  if (ipv6Match) {
+    const port = Number(ipv6Match[2]);
+    if (port >= 1 && port <= 65535) {
+      return { host: ipv6Match[1], port };
+    }
+    return null;
+  }
+
+  const hostPortMatch = trimmed.match(/^([^:\s]+):(\d{1,5})$/);
+  if (hostPortMatch) {
+    const port = Number(hostPortMatch[2]);
+    if (port >= 1 && port <= 65535) {
+      return { host: hostPortMatch[1], port };
+    }
+  }
+
+  return null;
+}
+
+function measureTcpConnectLatency(host: string, port: number, timeoutMs: number): Promise<number | null> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const start = performance.now();
+    const socket = createConnection({ host, port });
+    socket.setNoDelay(true);
+    socket.setTimeout(timeoutMs);
+
+    const finish = (latencyMs: number | null) => {
+      if (settled) return;
+      settled = true;
+      socket.removeAllListeners();
+      socket.destroy();
+      resolve(latencyMs);
+    };
+
+    socket.once("connect", () => {
+      finish(Math.max(1, Math.round(performance.now() - start)));
+    });
+    socket.once("timeout", () => finish(null));
+    socket.once("error", () => finish(null));
+  });
+}
+
+async function resolveMdnsEndpoint(serial: string): Promise<{ host: string; port: number } | null> {
+  const cached = mdnsEndpointCache.get(serial);
+  if (cached && cached.expiresAt > Date.now()) {
+    return { host: cached.host, port: cached.port };
+  }
+
+  return new Promise((resolve) => {
+    execFile(
+      resolveExecutable("adb"),
+      ["mdns", "services"],
+      { timeout: 1500, encoding: "utf-8", windowsHide: true },
+      (err, stdout) => {
+        if (err || !stdout) {
+          resolve(null);
+          return;
+        }
+        const endpoints = parseAdbMdnsServicesOutput(stdout, "_adb-tls-connect._tcp");
+        const match = endpoints.find((ep) => ep.instance && serial.startsWith(ep.instance));
+        const port = match ? Number(match.port) : NaN;
+        if (match && Number.isInteger(port) && port >= 1 && port <= 65535) {
+          const resolved = { host: match.ip, port };
+          mdnsEndpointCache.set(serial, { ...resolved, expiresAt: Date.now() + 30_000 });
+          resolve(resolved);
+          return;
+        }
+        resolve(null);
+      }
+    );
+  });
+}
+
+function measureAdbRoundtripLatency(serial: string, timeoutMs: number): Promise<number | null> {
+  return new Promise((resolve) => {
+    const start = performance.now();
+    execFile(
+      resolveExecutable("adb"),
+      ["-s", serial, "shell", "true"],
+      { timeout: timeoutMs, encoding: "utf-8", windowsHide: true },
+      (err) => {
+        if (err) {
+          resolve(null);
+          return;
+        }
+        resolve(Math.max(1, Math.round(performance.now() - start)));
+      }
+    );
+  });
+}
+
+/** Measures real-time network latency (ms) to a wireless ADB device. */
+export async function measureWirelessLatency(serial: string, timeoutMs = 1500): Promise<WirelessLatencyResult> {
+  const cleanSerial = serial.trim();
+  if (!cleanSerial) {
+    return { latencyMs: null, method: "unavailable", error: "Missing device serial" };
+  }
+
+  const isMdns = cleanSerial.includes("_adb-tls-connect") || cleanSerial.includes("._adb");
+  let endpoint = parseWirelessEndpoint(cleanSerial);
+  if (!endpoint && isMdns) {
+    endpoint = await resolveMdnsEndpoint(cleanSerial);
+  }
+
+  if (endpoint) {
+    const latencyMs = await measureTcpConnectLatency(endpoint.host, endpoint.port, timeoutMs);
+    return {
+      latencyMs,
+      method: "tcp",
+      ...(latencyMs === null ? { error: `Timed out reaching ${endpoint.host}:${endpoint.port}` } : {}),
+    };
+  }
+
+  if (isMdns) {
+    const latencyMs = await measureAdbRoundtripLatency(cleanSerial, timeoutMs);
+    return {
+      latencyMs,
+      method: "adb",
+      ...(latencyMs === null ? { error: "ADB round-trip timed out" } : {}),
+    };
+  }
+
+  return { latencyMs: null, method: "unavailable" };
+}
+
 export interface WirelessAdbEndpoint {
   instance?: string;
   ip: string;

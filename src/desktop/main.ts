@@ -25,6 +25,7 @@ import {
   getQrPairingStatus,
   cancelQrPairing,
   getRuntimeInfo,
+  measureWirelessLatency,
   getFxPreviewSocketPath,
   isLiveEffectsOptions,
   isStartStreamOptions,
@@ -245,6 +246,13 @@ function setupIPC() {
     suppressAutoConnect = true;
     adbKillServer();
     return true;
+  });
+
+  ipcMain.handle("get-wireless-latency", async (_event: Electron.IpcMainInvokeEvent, serial?: unknown) => {
+    if (typeof serial !== "string" || !serial.trim() || serial.length > 256) {
+      return { latencyMs: null, method: "unavailable", error: "Invalid device serial" };
+    }
+    return measureWirelessLatency(serial);
   });
 
   ipcMain.handle("start-fx-preview", () => {

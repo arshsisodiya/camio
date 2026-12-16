@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -20,7 +21,9 @@ import {
   isValidCameraControlCommand,
   isScrcpyCommandLine,
   isStartupReadyLog,
+  measureWirelessLatency,
   parseAdbDevices,
+  parseWirelessEndpoint,
   parseAdbMdnsServicesOutput,
   parseActiveCameraPackages,
   parseCameraSizes,
@@ -528,4 +531,32 @@ Active Camera Clients:
   assert.match(describeStartupFailure("error: device not found", "Failed"), /disconnected/i);
   assert.match(describeStartupFailure("ERROR: Could not open v4l2 device /dev/video0: Device or resource busy", "Failed"), /virtual webcam device is busy/i);
   assert.match(describeStartupFailure("ERROR: adb forward error: address already in use", "Failed"), /port forwarding failed/i);
+});
+
+test("parses wireless endpoints and measures real-time TCP latency", async () => {
+  assert.deepEqual(parseWirelessEndpoint("192.168.1.42:41234"), { host: "192.168.1.42", port: 41234 });
+  assert.deepEqual(parseWirelessEndpoint("[::1]:5555"), { host: "::1", port: 5555 });
+  assert.equal(parseWirelessEndpoint("192.168.1.42:70000"), null);
+  assert.equal(parseWirelessEndpoint("R58M123456A"), null);
+  assert.equal(parseWirelessEndpoint("adb-123._adb-tls-connect._tcp"), null);
+
+  const usbResult = await measureWirelessLatency("R58M123456A", 300);
+  assert.deepEqual(usbResult, { latencyMs: null, method: "unavailable" });
+
+  const server = createServer((socket) => socket.end());
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const address = server.address();
+    assert.ok(address && typeof address === "object");
+    const okResult = await measureWirelessLatency(`127.0.0.1:${address.port}`, 1000);
+    assert.equal(okResult.method, "tcp");
+    assert.equal(typeof okResult.latencyMs, "number");
+    assert.ok((okResult.latencyMs ?? 0) >= 1);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+
+  const closedPortResult = await measureWirelessLatency("127.0.0.1:1", 200);
+  assert.equal(closedPortResult.method, "tcp");
+  assert.equal(closedPortResult.latencyMs, null);
 });

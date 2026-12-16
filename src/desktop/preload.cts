@@ -59,6 +59,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   cancelQrPairing: () => ipcRenderer.invoke("cancel-qr-pairing"),
   adbDisconnect: () => ipcRenderer.invoke("adb-disconnect"),
   adbKillServer: () => ipcRenderer.invoke("adb-kill-server"),
+  getWirelessLatency: (serial: string) => ipcRenderer.invoke("get-wireless-latency", serial),
   startFxPreview: () => ipcRenderer.invoke("start-fx-preview"),
   stopFxPreview: () => ipcRenderer.invoke("stop-fx-preview"),
   onFxPreviewFrame: (callback: (frame: { width: number; height: number; data: Uint8Array }) => void) => {
@@ -178,6 +179,7 @@ declare global {
       }>;
       adbDisconnect: () => Promise<boolean>;
       adbKillServer: () => Promise<boolean>;
+      getWirelessLatency: (serial: string) => Promise<{ latencyMs: number | null; method: "tcp" | "adb" | "unavailable"; error?: string }>;
     };
   }
 }

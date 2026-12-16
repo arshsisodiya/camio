@@ -11,6 +11,7 @@ import {
   adbConnect,
   adbPair,
   adbDisconnect,
+  measureWirelessLatency,
   PREFERRED_RESOLUTIONS,
   ROTATION_OPTIONS,
   VIDEO_QUALITY_OPTIONS,
@@ -105,6 +106,7 @@ function App() {
 
   const [streamRunning, setStreamRunning] = useState(false);
   const [streamConfig, setStreamConfig] = useState<Record<string, string>>({});
+  const [wirelessLatencyMs, setWirelessLatencyMs] = useState<number | null>(null);
 
   const [pairIp, setPairIp] = useState("");
   const [pairPort, setPairPort] = useState("");
@@ -434,8 +436,42 @@ function App() {
     return isRecommended ? `${selectedResolution} ★` : selectedResolution;
   };
 
-  const statusDevice = devices.length > 0 
-    ? `${devices[0].type}: ${devices[0].model || devices[0].serial.slice(0, 18)}${devices[0].battery !== undefined ? ` [${devices[0].battery}%${devices[0].charging ? '⚡' : ''}]` : ''}`
+  const activeDevice = devices.find((d) => d.serial === selectedDevice) ?? devices[0];
+
+  useEffect(() => {
+    if (!activeDevice || activeDevice.type !== "WiFi" || activeDevice.state !== "device") {
+      setWirelessLatencyMs(null);
+      return;
+    }
+
+    let cancelled = false;
+    let inFlight = false;
+    const sample = async () => {
+      if (cancelled || inFlight) return;
+      inFlight = true;
+      try {
+        const res = await measureWirelessLatency(activeDevice.serial);
+        if (!cancelled) setWirelessLatencyMs(res.latencyMs);
+      } catch {
+        if (!cancelled) setWirelessLatencyMs(null);
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    void sample();
+    const timer = setInterval(() => {
+      void sample();
+    }, 1000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [activeDevice?.serial, activeDevice?.type, activeDevice?.state]);
+
+  const statusDevice = activeDevice
+    ? `${activeDevice.type}: ${activeDevice.model || activeDevice.serial.slice(0, 18)}${activeDevice.battery !== undefined ? ` [${activeDevice.battery}%${activeDevice.charging ? '⚡' : ''}]` : ''}${activeDevice.type === "WiFi" ? ` [${wirelessLatencyMs !== null ? `${wirelessLatencyMs}ms` : '--ms'}]` : ''}`
     : "No device";
   const statusStream = streamRunning 
     ? `Streaming ${streamConfig.res || "?"} @ ${streamConfig.fps || "?"}fps${streamConfig.quality ? ` ${streamConfig.quality}` : ""}`

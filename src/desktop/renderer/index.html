@@ -594,6 +594,49 @@
       color: #fca5a5;
       border-color: rgba(239, 68, 68, 0.3);
     }
+    .device-badges {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+    .latency-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: var(--bg-elevated);
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+    .latency-badge .latency-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+      flex-shrink: 0;
+    }
+    .latency-badge.good {
+      background: rgba(34, 197, 94, 0.14);
+      color: #86efac;
+      border-color: rgba(34, 197, 94, 0.3);
+    }
+    .latency-badge.fair {
+      background: rgba(245, 158, 11, 0.14);
+      color: #fcd34d;
+      border-color: rgba(245, 158, 11, 0.3);
+    }
+    .latency-badge.high {
+      background: rgba(239, 68, 68, 0.14);
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.3);
+    }
     .status-banner-title {
       font-weight: 600;
       margin-bottom: 4px;
@@ -697,6 +740,7 @@
         <div class="status-dot" id="statusDot"></div>
         <span id="statusText">Checking...</span>
         <span id="statusConfig" class="config-info"></span>
+        <span id="statusLatency" class="latency-badge hidden" style="margin-left:4px;"><span class="latency-dot"></span><span id="statusLatencyText">-- ms</span></span>
       </div>
       <button class="preview-stop-btn hidden" id="stopPreviewBtn" onclick="disablePreview()">⏹ Stop Preview</button>
     </div>
@@ -1310,11 +1354,93 @@
       return `Device is ${state}. Ensure USB Debugging is enabled and approved on your phone.`;
     }
 
+    let wirelessLatencyTimer = null;
+    let wirelessLatencySerial = null;
+    let wirelessLatencyInFlight = false;
+    let wirelessLatencySamples = [];
+
+    function renderWirelessLatency(latencyMs) {
+      const el = document.getElementById('statusLatency');
+      const text = document.getElementById('statusLatencyText');
+      if (!el || !text) return;
+
+      let qualityClass = '';
+      let label = '-- ms';
+      let title = 'Measuring wireless latency...';
+
+      if (typeof latencyMs === 'number' && Number.isFinite(latencyMs)) {
+        label = `${latencyMs} ms`;
+        if (latencyMs <= 25) qualityClass = 'good';
+        else if (latencyMs <= 60) qualityClass = 'fair';
+        else qualityClass = 'high';
+
+        wirelessLatencySamples.push(latencyMs);
+        if (wirelessLatencySamples.length > 10) wirelessLatencySamples.shift();
+        const avg = Math.round(wirelessLatencySamples.reduce((a, b) => a + b, 0) / wirelessLatencySamples.length);
+        title = `Wireless latency: ${latencyMs} ms (avg ${avg} ms)`;
+      }
+
+      el.className = `latency-badge${qualityClass ? ' ' + qualityClass : ''}`;
+      el.title = title;
+      text.textContent = label;
+    }
+
+    function hideWirelessLatency() {
+      const el = document.getElementById('statusLatency');
+      if (el) el.className = 'latency-badge hidden';
+    }
+
+    async function pollWirelessLatency() {
+      if (!wirelessLatencySerial || wirelessLatencyInFlight || document.hidden) return;
+      const targetSerial = wirelessLatencySerial;
+      wirelessLatencyInFlight = true;
+      try {
+        const res = await api.getWirelessLatency(targetSerial);
+        if (wirelessLatencySerial === targetSerial) {
+          renderWirelessLatency(res && typeof res.latencyMs === 'number' ? res.latencyMs : null);
+        }
+      } catch {
+        if (wirelessLatencySerial === targetSerial) {
+          renderWirelessLatency(null);
+        }
+      } finally {
+        wirelessLatencyInFlight = false;
+      }
+    }
+
+    function syncWirelessLatencyMeter(selectedDevice) {
+      const isWirelessConnected = Boolean(selectedDevice && selectedDevice.state === 'device' && selectedDevice.type === 'WiFi');
+      if (!isWirelessConnected) {
+        if (wirelessLatencyTimer) {
+          clearInterval(wirelessLatencyTimer);
+          wirelessLatencyTimer = null;
+        }
+        wirelessLatencySerial = null;
+        wirelessLatencySamples = [];
+        hideWirelessLatency();
+        return;
+      }
+
+      if (wirelessLatencySerial !== selectedDevice.serial) {
+        wirelessLatencySerial = selectedDevice.serial;
+        wirelessLatencySamples = [];
+        renderWirelessLatency(null);
+        void pollWirelessLatency();
+      }
+
+      if (!wirelessLatencyTimer) {
+        wirelessLatencyTimer = setInterval(() => {
+          void pollWirelessLatency();
+        }, 1000);
+      }
+    }
+
     function updateDeviceConnectionBadge(devices) {
       const badge = document.getElementById('deviceConnectionBadge');
       if (!badge) return;
       const selectedSerial = document.getElementById('deviceSelect').value;
       const selectedDevice = devices.find(d => d.serial === selectedSerial) || devices[0];
+      syncWirelessLatencyMeter(selectedDevice);
       if (!selectedDevice) {
         badge.className = 'connection-badge hidden';
         badge.textContent = '';

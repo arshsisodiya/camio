@@ -18,6 +18,7 @@ import {
   cancelQrPairing,
   isStartStreamOptions,
   watchAdbDevices,
+  measureWirelessLatency,
 } from "../utils";
 
 const PORT = 3847;
@@ -200,6 +201,16 @@ async function handleRequest(req: Request): Promise<Response> {
     if (apiPath === "/disconnect" && method === "POST") {
       adbDisconnect();
       return jsonResponse({ success: true });
+    }
+
+    // GET /api/latency?serial=... - Measure wireless ADB latency
+    if (apiPath === "/latency" && method === "GET") {
+      const serial = url.searchParams.get("serial") || "";
+      if (!serial.trim() || serial.length > 256) {
+        return jsonResponse({ latencyMs: null, method: "unavailable", error: "Invalid device serial" }, 400);
+      }
+      const result = await measureWirelessLatency(serial);
+      return jsonResponse(result);
     }
 
     return jsonResponse({ error: "Not found" }, 404);
