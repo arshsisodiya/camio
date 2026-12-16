@@ -8,15 +8,22 @@
   <style>
     :root {
       --bg-primary: #09090b;
-      --bg-secondary: #18181b;
-      --bg-tertiary: #27272a;
+      --bg-secondary: #141417;
+      --bg-tertiary: #222227;
+      --bg-card: rgba(255, 255, 255, 0.025);
       --accent: #22c55e;
-      --accent-dim: rgba(34, 197, 94, 0.15);
+      --accent-hover: #16a34a;
+      --accent-dim: rgba(34, 197, 94, 0.14);
       --danger: #ef4444;
+      --danger-dim: rgba(239, 68, 68, 0.14);
       --text: #fafafa;
       --text-dim: #a1a1aa;
-      --text-muted: #52525b;
-      --border: #3f3f46;
+      --text-muted: #71717a;
+      --border: #2e2e34;
+      --border-subtle: rgba(255, 255, 255, 0.07);
+      --radius-sm: 6px;
+      --radius-md: 8px;
+      --radius-lg: 10px;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { height: 100%; overflow: hidden; }
@@ -24,20 +31,34 @@
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
       background: var(--bg-primary);
       color: var(--text);
+      -webkit-font-smoothing: antialiased;
     }
-    .app { display: flex; height: 100vh; }
+    .app {
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+    }
+
+    /* Preview Area */
     .preview-section {
       flex: 1;
+      min-width: 0;
+      height: 100%;
       display: flex;
       flex-direction: column;
-      background: #000;
+      align-items: center;
+      justify-content: center;
+      background: #050507;
       position: relative;
+      overflow: hidden;
     }
     .preview-video {
       width: 100%;
       height: 100%;
       object-fit: contain;
-      background: #000;
+      background: #050507;
+      display: block;
     }
     .preview-video.tap-focus-ready { cursor: crosshair; }
     .focus-reticle {
@@ -63,10 +84,9 @@
       border-radius: 50%;
       background: #facc15;
     }
-    .focus-reticle.pulse {
-      transform: scale(1.18);
-    }
+    .focus-reticle.pulse { transform: scale(1.18); }
     .focus-reticle.hidden { display: none; }
+
     .preview-overlay {
       position: absolute;
       inset: 0;
@@ -74,65 +94,120 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      background: rgba(0,0,0,0.85);
-      color: var(--text-muted);
-      gap: 16px;
+      background: radial-gradient(circle at center, rgba(24, 24, 27, 0.6) 0%, rgba(5, 5, 7, 0.92) 70%);
+      padding: 24px;
+      z-index: 1;
     }
     .preview-overlay.hidden { display: none; }
-    .preview-icon { font-size: 64px; opacity: 0.4; }
-    .preview-text { font-size: 14px; text-align: center; max-width: 280px; line-height: 1.6; }
+    .preview-empty-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 12px;
+      max-width: 340px;
+      padding: 28px 24px;
+      border-radius: 14px;
+      background: rgba(20, 20, 23, 0.85);
+      border: 1px solid var(--border-subtle);
+      backdrop-filter: blur(12px);
+    }
+    .preview-icon {
+      font-size: 44px;
+      line-height: 1;
+      opacity: 0.75;
+      margin-bottom: 2px;
+    }
+    .preview-text {
+      font-size: 13.5px;
+      color: var(--text-dim);
+      line-height: 1.55;
+    }
+    .preview-overlay-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 6px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
     .preview-btn {
-      margin-top: 8px;
-      padding: 10px 20px;
+      padding: 9px 16px;
       background: var(--bg-tertiary);
       border: 1px solid var(--border);
       color: var(--text);
-      border-radius: 8px;
+      border-radius: var(--radius-md);
       cursor: pointer;
-      font-size: 13px;
+      font-size: 12.5px;
+      font-weight: 500;
+      transition: background 0.15s, border-color 0.15s;
     }
     .preview-btn:hover { background: var(--border); }
-    .preview-stop-btn {
-      position: absolute;
-      top: 16px;
-      right: 16px;
-      padding: 8px 14px;
-      background: rgba(0,0,0,0.75);
-      backdrop-filter: blur(8px);
-      border: 1px solid var(--border);
-      color: var(--text);
-      border-radius: 20px;
-      cursor: pointer;
-      font-size: 12px;
-      font-weight: 500;
-      z-index: 2;
+    .preview-btn.primary {
+      background: var(--accent-dim);
+      border-color: rgba(34, 197, 94, 0.4);
+      color: var(--accent);
     }
-    .preview-stop-btn:hover { background: rgba(39,39,42,0.9); }
+    .preview-btn.primary:hover {
+      background: rgba(34, 197, 94, 0.22);
+    }
+
     .status-badge {
       position: absolute;
-      top: 16px;
-      left: 16px;
+      top: 14px;
+      left: 14px;
       display: flex;
       align-items: center;
       gap: 8px;
-      padding: 8px 14px;
-      background: rgba(0,0,0,0.7);
-      backdrop-filter: blur(8px);
-      border-radius: 20px;
+      padding: 7px 13px;
+      background: rgba(9, 9, 11, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(12px);
+      border-radius: 999px;
       font-size: 12px;
-      font-weight: 500;
+      font-weight: 600;
+      z-index: 2;
+      max-width: calc(100% - 170px);
     }
     .status-dot {
       width: 8px;
       height: 8px;
       border-radius: 50%;
       background: var(--text-muted);
+      flex-shrink: 0;
     }
     .status-dot.live { background: var(--danger); animation: blink 1s infinite; }
     .status-dot.ready { background: var(--accent); }
-    @keyframes blink { 50% { opacity: 0.5; } }
+    @keyframes blink { 50% { opacity: 0.45; } }
+    .config-info {
+      font-size: 11.5px;
+      font-weight: 400;
+      color: var(--text-dim);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .preview-stop-btn {
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      padding: 7px 13px;
+      background: rgba(9, 9, 11, 0.78);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: var(--text);
+      border-radius: 999px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 500;
+      z-index: 2;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .preview-stop-btn:hover { background: rgba(39, 39, 42, 0.92); border-color: var(--border); }
+
+    /* Sidebar */
     .sidebar {
-      width: 360px;
+      width: 380px;
+      min-width: 380px;
       background: var(--bg-secondary);
       border-left: 1px solid var(--border);
       display: flex;
@@ -140,105 +215,297 @@
       height: 100vh;
     }
     .sidebar-header {
-      padding: 20px;
+      padding: 14px 18px;
       border-bottom: 1px solid var(--border);
       display: flex;
       align-items: center;
-      gap: 12px;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
     }
-    .logo { font-size: 24px; }
-    .title { font-size: 16px; font-weight: 600; }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .logo { font-size: 20px; line-height: 1; }
+    .title { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+
     .tabs {
       display: flex;
+      padding: 6px 14px 0;
+      gap: 4px;
       border-bottom: 1px solid var(--border);
+      background: rgba(0, 0, 0, 0.15);
+      flex-shrink: 0;
     }
     .tab {
       flex: 1;
-      padding: 14px;
+      padding: 10px 8px;
       background: none;
       border: none;
       color: var(--text-muted);
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 500;
       cursor: pointer;
       border-bottom: 2px solid transparent;
-      transition: all 0.15s;
+      transition: color 0.15s, border-color 0.15s;
     }
     .tab:hover { color: var(--text-dim); }
-    .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
-    .panel-container { flex: 1; overflow-y: auto; }
-    .panel { display: none; padding: 20px; }
+    .tab.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+
+    .panel-container {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border) transparent;
+    }
+    .panel-container::-webkit-scrollbar { width: 6px; }
+    .panel-container::-webkit-scrollbar-track { background: transparent; }
+    .panel-container::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+    .panel { display: none; padding: 14px 16px 18px; }
     .panel.active { display: block; }
-    .field { margin-bottom: 16px; }
+
+    .sidebar-footer {
+      padding: 12px 16px;
+      border-top: 1px solid var(--border);
+      background: var(--bg-secondary);
+      flex-shrink: 0;
+    }
+    .sidebar-footer .message {
+      margin-top: 0;
+      margin-bottom: 10px;
+    }
+
+    /* Cards & Sections */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 13px;
+      margin-bottom: 12px;
+    }
+    .card:last-child { margin-bottom: 0; }
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .section-title {
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-dim);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Form Controls */
+    .field { margin-bottom: 12px; min-width: 0; }
+    .field:last-child { margin-bottom: 0; }
     .field-label {
-      display: block;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
       font-size: 11px;
       font-weight: 600;
       text-transform: uppercase;
       letter-spacing: 0.05em;
       color: var(--text-muted);
-      margin-bottom: 8px;
+      margin-bottom: 6px;
     }
-    .field-row { display: flex; gap: 8px; }
-    select, input {
+    .value-badge {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--accent);
+      text-transform: none;
+      letter-spacing: 0;
+      font-variant-numeric: tabular-nums;
+    }
+    .field-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .grid-2:last-child { margin-bottom: 0; }
+    .grid-2 > .field { margin-bottom: 0; }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .grid-3:last-child { margin-bottom: 0; }
+
+    select,
+    input[type="text"],
+    input[type="number"],
+    input[type="password"] {
       flex: 1;
-      padding: 10px 12px;
+      width: 100%;
+      min-width: 0;
+      padding: 8px 10px;
       background: var(--bg-tertiary);
       border: 1px solid var(--border);
-      border-radius: 6px;
+      border-radius: var(--radius-sm);
       color: var(--text);
-      font-size: 13px;
+      font-size: 12.5px;
       font-family: inherit;
+      transition: border-color 0.15s;
     }
-    select:focus, input:focus { outline: none; border-color: var(--accent); }
+    select:focus,
+    input[type="text"]:focus,
+    input[type="number"]:focus,
+    input[type="password"]:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+    select:disabled,
+    input:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
     input::placeholder { color: var(--text-muted); }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      margin: 6px 0 2px;
+      padding: 0;
+      background: var(--bg-tertiary);
+      border: 1px solid var(--border-subtle);
+      border-radius: 999px;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 2px solid var(--bg-secondary);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+      cursor: pointer;
+      transition: transform 0.12s ease;
+    }
+    input[type="range"]:not(:disabled)::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+    input[type="range"]:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    input[type="range"]:disabled::-webkit-slider-thumb {
+      background: var(--text-muted);
+      cursor: not-allowed;
+    }
+
+    /* Buttons */
     .btn {
-      padding: 10px 16px;
+      padding: 8px 13px;
       border: none;
-      border-radius: 6px;
-      font-size: 13px;
+      border-radius: var(--radius-sm);
+      font-size: 12.5px;
       font-weight: 500;
+      font-family: inherit;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 6px;
-      transition: all 0.15s;
+      white-space: nowrap;
+      transition: background 0.15s, filter 0.15s, border-color 0.15s, opacity 0.15s;
     }
-    .btn-icon { padding: 10px; min-width: 40px; }
-    .btn-primary { background: var(--accent); color: #000; }
-    .btn-primary:hover { filter: brightness(1.1); }
-    .btn-primary:disabled { background: var(--bg-tertiary); color: var(--text-muted); }
-    .btn-danger { background: var(--danger); color: #fff; }
-    .btn-danger:hover { filter: brightness(1.1); }
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .btn-icon { padding: 8px; min-width: 36px; height: 34px; }
+    .btn-sm { padding: 5px 10px; font-size: 11.5px; }
+    .btn-primary { background: var(--accent); color: #052e16; font-weight: 600; }
+    .btn-primary:not(:disabled):hover { filter: brightness(1.08); }
+    .btn-primary:disabled { background: var(--bg-tertiary); color: var(--text-muted); opacity: 0.7; }
+    .btn-danger { background: var(--danger); color: #fff; font-weight: 600; }
+    .btn-danger:not(:disabled):hover { filter: brightness(1.08); }
     .btn-ghost { background: var(--bg-tertiary); color: var(--text); border: 1px solid var(--border); }
-    .btn-ghost:hover { background: var(--border); }
-    .actions { display: flex; gap: 10px; padding-top: 8px; }
-    .actions .btn { flex: 1; padding: 14px; }
-    .divider {
-      height: 1px;
-      background: var(--border);
-      margin: 20px 0;
+    .btn-ghost:not(:disabled):hover { background: #2d2d34; border-color: #46464f; }
+    .btn-ghost-danger:not(:disabled):hover {
+      background: var(--danger-dim);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
     }
-    .section-title {
-      font-size: 13px;
-      font-weight: 600;
-      margin-bottom: 16px;
+
+    .actions { display: flex; gap: 10px; }
+    .actions .btn { flex: 1; height: 42px; font-size: 13.5px; border-radius: var(--radius-md); }
+
+    .segmented {
       display: flex;
-      align-items: center;
-      gap: 8px;
+      gap: 6px;
+      padding: 4px;
+      background: var(--bg-primary);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      margin-bottom: 12px;
     }
+    .segmented .btn {
+      flex: 1;
+      padding: 7px 10px;
+      border: none;
+    }
+
+    /* Banners & Messages */
+    .hw-status-pill {
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: var(--text-dim);
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border-subtle);
+      margin-bottom: 12px;
+    }
+    .hw-status-pill.active {
+      color: #bbf7d0;
+      background: rgba(34, 197, 94, 0.08);
+      border-color: rgba(34, 197, 94, 0.25);
+    }
+
     .message {
-      padding: 12px;
-      border-radius: 6px;
-      font-size: 13px;
-      margin-top: 16px;
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      font-size: 12.5px;
+      line-height: 1.4;
+      margin-top: 12px;
       display: none;
     }
-    .message.success { display: block; background: var(--accent-dim); color: var(--accent); }
-    .message.error { display: block; background: rgba(239,68,68,0.15); color: var(--danger); }
-    .row { display: flex; gap: 12px; }
-    .row > .field { flex: 1; margin-bottom: 12px; }
+    .message.success {
+      display: block;
+      background: var(--accent-dim);
+      border: 1px solid rgba(34, 197, 94, 0.3);
+      color: #86efac;
+    }
+    .message.error {
+      display: block;
+      background: var(--danger-dim);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      color: #fca5a5;
+    }
+
     .loader {
       display: inline-block;
       width: 14px; height: 14px;
@@ -249,31 +516,27 @@
     }
     @keyframes spin { to { transform: rotate(360deg); } }
     .hidden { display: none !important; }
-    .config-info {
-      font-size: 12px;
-      color: var(--text-muted);
-      margin-top: 4px;
-    }
+
     .output-guide {
       display: none;
-      padding: 12px;
-      margin-bottom: 16px;
-      border: 1px solid rgba(250, 250, 250, 0.12);
-      border-radius: 8px;
-      background: rgba(250, 250, 250, 0.04);
+      padding: 11px 12px;
+      margin-bottom: 12px;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      background: rgba(250, 250, 250, 0.035);
       color: var(--text-dim);
-      font-size: 13px;
+      font-size: 12px;
       line-height: 1.5;
     }
     .output-guide.visible { display: block; }
-    .output-guide strong { color: var(--text); font-weight: 500; }
-    .output-steps { padding-left: 20px; margin-top: 8px; }
-    .output-steps li + li { margin-top: 4px; }
-    .btn-sm { padding: 6px 10px; font-size: 12px; }
+    .output-guide strong { color: var(--text); font-weight: 600; }
+    .output-steps { padding-left: 18px; margin-top: 6px; }
+    .output-steps li + li { margin-top: 3px; }
+
     .status-banner {
       padding: 10px 12px;
-      margin-bottom: 12px;
-      border-radius: 8px;
+      margin-top: 10px;
+      border-radius: var(--radius-md);
       border: 1px solid var(--border);
       background: var(--bg-tertiary);
       font-size: 12px;
@@ -308,15 +571,20 @@
       gap: 8px;
       flex-wrap: wrap;
     }
+
     .quick-connect-card {
-      padding: 12px;
-      margin-bottom: 14px;
-      border-radius: 8px;
+      padding: 11px 12px;
+      margin-top: 10px;
+      border-radius: var(--radius-md);
       border: 1px solid rgba(34, 197, 94, 0.35);
       background: rgba(34, 197, 94, 0.08);
       display: flex;
       flex-direction: column;
       gap: 8px;
+    }
+    .quick-connect-card.in-connect {
+      margin-top: 0;
+      margin-bottom: 10px;
     }
     .quick-connect-header {
       display: flex;
@@ -324,11 +592,9 @@
       justify-content: space-between;
       gap: 8px;
     }
-    .quick-connect-meta {
-      min-width: 0;
-    }
+    .quick-connect-meta { min-width: 0; }
     .quick-connect-label {
-      font-size: 11px;
+      font-size: 10.5px;
       text-transform: uppercase;
       letter-spacing: 0.05em;
       color: var(--accent);
@@ -344,7 +610,34 @@
     }
     .quick-connect-sub {
       font-size: 11px;
-      color: var(--text-muted);
+      color: var(--text-dim);
+    }
+
+    .qr-box-inner {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      padding: 14px;
+      background: var(--bg-primary);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+    }
+    .qr-frame {
+      background: #fff;
+      padding: 8px;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 176px;
+      height: 176px;
+    }
+    .qr-instructions {
+      font-size: 11.5px;
+      color: var(--text-dim);
+      text-align: center;
+      line-height: 1.45;
     }
   </style>
 </head>
@@ -355,10 +648,14 @@
       <canvas id="previewCanvas" class="preview-video hidden"></canvas>
       <div class="focus-reticle hidden" id="focusReticle"></div>
       <div class="preview-overlay" id="previewOverlay">
-        <div class="preview-icon">📹</div>
-        <div class="preview-text" id="previewText">Camera preview will appear here when streaming</div>
-        <button class="preview-btn" id="enablePreviewBtn" onclick="requestCameraAccess()">Enable Preview</button>
-        <button class="preview-btn" id="refreshPreviewBtn" onclick="retryPreview()" style="margin-top:8px;">🔄 Refresh Preview</button>
+        <div class="preview-empty-card">
+          <div class="preview-icon">📹</div>
+          <div class="preview-text" id="previewText">Camera preview will appear here when streaming</div>
+          <div class="preview-overlay-actions">
+            <button class="preview-btn primary" id="enablePreviewBtn" onclick="requestCameraAccess()">Enable Preview</button>
+            <button class="preview-btn" id="refreshPreviewBtn" onclick="retryPreview()">🔄 Refresh</button>
+          </div>
+        </div>
       </div>
       <div class="status-badge">
         <div class="status-dot" id="statusDot"></div>
@@ -370,8 +667,10 @@
 
     <aside class="sidebar">
       <div class="sidebar-header">
-        <span class="logo">🎥</span>
-        <span class="title">PopDroidCam</span>
+        <div class="brand">
+          <span class="logo">🎥</span>
+          <span class="title">PopDroidCam</span>
+        </div>
       </div>
 
       <div class="tabs">
@@ -390,49 +689,58 @@
               <li>Select “OBS Virtual Camera” in your call.</li>
             </ol>
           </div>
-          <div class="field">
-            <label class="field-label">Device</label>
-            <div class="field-row">
-              <select id="deviceSelect"><option value="">Select device...</option></select>
-              <button class="btn btn-ghost btn-icon" id="refreshDevicesBtn" onclick="refreshDevices()" title="Refresh">↻</button>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="section-title">📱 Device</div>
             </div>
-          </div>
-
-          <div id="deviceStatusBanner" class="status-banner hidden"></div>
-
-          <div id="homeQuickConnectCard" class="quick-connect-card hidden">
-            <div class="quick-connect-header">
-              <div class="quick-connect-meta">
-                <div class="quick-connect-label">⚡ Quick Connect</div>
-                <div class="quick-connect-target" id="homeQuickConnectTarget">192.168.1.100:5555</div>
-                <div class="quick-connect-sub" id="homeQuickConnectSub">Last connected device</div>
+            <div class="field">
+              <div class="field-row">
+                <select id="deviceSelect"><option value="">Select device...</option></select>
+                <button class="btn btn-ghost btn-icon" id="refreshDevicesBtn" onclick="refreshDevices()" title="Refresh devices">↻</button>
               </div>
-              <button class="btn btn-primary btn-sm" id="homeQuickConnectBtn" onclick="quickConnectLastDevice()">Connect</button>
+            </div>
+
+            <div id="deviceStatusBanner" class="status-banner hidden"></div>
+
+            <div id="homeQuickConnectCard" class="quick-connect-card hidden">
+              <div class="quick-connect-header">
+                <div class="quick-connect-meta">
+                  <div class="quick-connect-label">⚡ Quick Connect</div>
+                  <div class="quick-connect-target" id="homeQuickConnectTarget">192.168.1.100:5555</div>
+                  <div class="quick-connect-sub" id="homeQuickConnectSub">Last connected device</div>
+                </div>
+                <button class="btn btn-primary btn-sm" id="homeQuickConnectBtn" onclick="quickConnectLastDevice()">Connect</button>
+              </div>
             </div>
           </div>
 
-          <div class="field">
-            <label class="field-label">Camera</label>
-            <div class="field-row">
-              <select id="cameraSelect"><option value="">Detect first...</option></select>
-              <button class="btn btn-ghost" id="detectCamerasBtn" onclick="detectCameras()">Detect</button>
+          <div class="card">
+            <div class="card-header">
+              <div class="section-title">📷 Camera &amp; Stream</div>
             </div>
-          </div>
 
-          <div class="row">
             <div class="field">
-              <label class="field-label">Resolution</label>
-              <select id="resolutionSelect"><option value="">-</option></select>
+              <label class="field-label">Lens</label>
+              <div class="field-row">
+                <select id="cameraSelect"><option value="">Detect first...</option></select>
+                <button class="btn btn-ghost" id="detectCamerasBtn" onclick="detectCameras()">Detect</button>
+              </div>
             </div>
-            <div class="field">
-              <label class="field-label">FPS</label>
-              <select id="fpsSelect"><option value="">-</option></select>
-            </div>
-          </div>
 
-          <div class="row">
+            <div class="grid-2">
+              <div class="field">
+                <label class="field-label">Resolution</label>
+                <select id="resolutionSelect"><option value="">-</option></select>
+              </div>
+              <div class="field">
+                <label class="field-label">FPS</label>
+                <select id="fpsSelect"><option value="">-</option></select>
+              </div>
+            </div>
+
             <div class="field">
-              <label class="field-label">Quality</label>
+              <label class="field-label">Bitrate Quality</label>
               <select id="qualitySelect">
                 <option value="low">Low (4 Mbps)</option>
                 <option value="medium">Medium (8 Mbps)</option>
@@ -440,189 +748,234 @@
                 <option value="ultra">Ultra (32 Mbps)</option>
               </select>
             </div>
-            <div class="field">
-              <label class="field-label">Rotation</label>
-              <select id="rotationSelect">
-                <option value="0">0°</option>
-                <option value="90">90°</option>
-                <option value="180">180°</option>
-                <option value="270">270°</option>
-              </select>
-            </div>
           </div>
 
-          <div class="row">
-            <div class="field">
-              <label class="field-label">Mirror</label>
-              <select id="mirrorSelect">
-                <option value="off">Off</option>
-                <option value="on">On</option>
-              </select>
+          <div class="card">
+            <div class="card-header">
+              <div class="section-title">📐 Framing &amp; Zoom</div>
             </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label class="field-label">Rotation</label>
+                <select id="rotationSelect">
+                  <option value="0">0°</option>
+                  <option value="90">90°</option>
+                  <option value="180">180°</option>
+                  <option value="270">270°</option>
+                </select>
+              </div>
+              <div class="field">
+                <label class="field-label">Mirror</label>
+                <select id="mirrorSelect">
+                  <option value="off">Off</option>
+                  <option value="on">On</option>
+                </select>
+              </div>
+            </div>
+
             <div class="field">
-              <label class="field-label">Zoom <span id="zoomValueLabel" style="color:var(--accent);font-weight:600;margin-left:6px;">1.0x</span></label>
-              <input type="range" id="zoomSlider" min="1" max="4" step="0.1" value="1" style="width:100%;accent-color:var(--accent);cursor:pointer;margin-top:8px;">
+              <label class="field-label">
+                <span>Digital Zoom</span>
+                <span class="value-badge" id="zoomValueLabel">1.0x</span>
+              </label>
+              <input type="range" id="zoomSlider" min="1" max="4" step="0.1" value="1">
             </div>
           </div>
-
-          <div class="actions">
-            <button class="btn btn-primary" id="startBtn" onclick="startStream()">▶ Start</button>
-            <button class="btn btn-danger hidden" id="stopBtn" onclick="stopStream()">⏹ Stop</button>
-          </div>
-
-          <div class="message" id="cameraMessage"></div>
         </div>
 
         <div class="panel" id="controls-panel">
-          <div class="section-title">🎯 Phone Lens &amp; Camera2</div>
-          <div id="hwControlStatus" style="font-size:12px;color:var(--text-dim);margin-bottom:12px;">
-            Start the camera to enable hardware lens, focus, exposure &amp; HDR controls.
-          </div>
+          <div class="card">
+            <div class="card-header">
+              <div class="section-title">🎯 Phone Lens &amp; Camera2</div>
+            </div>
 
-          <div class="field">
-            <label class="field-label">Focus Mode</label>
-            <div class="field-row">
-              <select id="afModeSelect" disabled>
-                <option value="continuous">Continuous AF</option>
-                <option value="auto">Auto (Single)</option>
-                <option value="manual">Manual</option>
-              </select>
-              <button class="btn btn-ghost" id="focusTriggerBtn" onclick="triggerFocus()" disabled title="Run AF once">🎯</button>
-              <button class="btn btn-ghost" id="focusLockBtn" onclick="toggleFocusLock()" disabled>🔓 Lock</button>
-              <button class="btn btn-ghost" id="meteringResetBtn" onclick="resetMetering()" disabled title="Reset tap-to-focus &amp; metering region">↺ Area</button>
+            <div id="hwControlStatus" class="hw-status-pill">
+              Start the camera to enable hardware lens, focus, exposure &amp; HDR controls.
+            </div>
+
+            <div class="field">
+              <label class="field-label">Focus Mode</label>
+              <div class="field-row">
+                <select id="afModeSelect" disabled>
+                  <option value="continuous">Continuous AF</option>
+                  <option value="auto">Auto (Single)</option>
+                  <option value="manual">Manual</option>
+                </select>
+                <button class="btn btn-ghost" id="focusTriggerBtn" onclick="triggerFocus()" disabled title="Run Auto-Focus once">🎯 AF</button>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <button class="btn btn-ghost" id="focusLockBtn" onclick="toggleFocusLock()" disabled>🔓 Lock AF</button>
+              <button class="btn btn-ghost" id="meteringResetBtn" onclick="resetMetering()" disabled title="Reset tap-to-focus &amp; metering region">↺ Reset Area</button>
+            </div>
+
+            <div class="field">
+              <label class="field-label">
+                <span>Manual Focus Distance</span>
+                <span class="value-badge" id="focusDistLabel">Auto</span>
+              </label>
+              <input type="range" id="focusDistSlider" min="0" max="10" step="0.1" value="0" disabled>
+            </div>
+
+            <div class="field">
+              <label class="field-label">
+                <span>Exposure (EV)</span>
+                <span class="value-badge" id="evValueLabel">0</span>
+              </label>
+              <input type="range" id="evSlider" min="-12" max="12" step="1" value="0" disabled>
+            </div>
+
+            <div class="grid-2">
+              <button class="btn btn-ghost" id="aeLockBtn" onclick="toggleAeLock()" disabled>🔓 Lock AE</button>
+              <button class="btn btn-ghost" id="awbLockBtn" onclick="toggleAwbLock()" disabled>🔓 Lock WB</button>
+            </div>
+
+            <div class="grid-3">
+              <button class="btn btn-ghost" id="hdrBtn" onclick="toggleHdr()" disabled>HDR: Off</button>
+              <button class="btn btn-ghost" id="stabBtn" onclick="toggleStab()" disabled>Stab: Off</button>
+              <button class="btn btn-ghost" id="torchBtn" onclick="toggleTorch()" disabled>🔦 Off</button>
             </div>
           </div>
 
-          <div class="field">
-            <label class="field-label">Manual Focus Distance <span id="focusDistLabel" style="color:var(--accent);font-weight:600;margin-left:6px;">Auto</span></label>
-            <input type="range" id="focusDistSlider" min="0" max="10" step="0.1" value="0" disabled style="width:100%;accent-color:var(--accent);cursor:pointer;margin-top:6px;">
-          </div>
+          <div class="card">
+            <div class="card-header">
+              <div class="section-title">🎨 PC Image Tuning</div>
+              <button class="btn btn-ghost btn-sm" onclick="resetImageTuning()">↺ Reset</button>
+            </div>
 
-          <div class="field">
-            <label class="field-label">Exposure (EV) <span id="evValueLabel" style="color:var(--accent);font-weight:600;margin-left:6px;">0</span></label>
-            <input type="range" id="evSlider" min="-12" max="12" step="1" value="0" disabled style="width:100%;accent-color:var(--accent);cursor:pointer;margin-top:6px;">
-          </div>
+            <div class="field">
+              <label class="field-label">
+                <span>Brightness</span>
+                <span class="value-badge" id="brightnessLabel">0</span>
+              </label>
+              <input type="range" id="brightnessSlider" min="-50" max="50" step="1" value="0">
+            </div>
 
-          <div class="row" style="margin-bottom:12px;">
-            <button class="btn btn-ghost" id="aeLockBtn" onclick="toggleAeLock()" disabled style="flex:1;">🔓 Lock AE</button>
-            <button class="btn btn-ghost" id="awbLockBtn" onclick="toggleAwbLock()" disabled style="flex:1;">🔓 Lock WB</button>
-          </div>
+            <div class="field">
+              <label class="field-label">
+                <span>Contrast</span>
+                <span class="value-badge" id="contrastLabel">1.00x</span>
+              </label>
+              <input type="range" id="contrastSlider" min="0.5" max="2" step="0.05" value="1">
+            </div>
 
-          <div class="row" style="margin-bottom:12px;">
-            <button class="btn btn-ghost" id="hdrBtn" onclick="toggleHdr()" disabled style="flex:1;">HDR: Off</button>
-            <button class="btn btn-ghost" id="stabBtn" onclick="toggleStab()" disabled style="flex:1;">Stab: Off</button>
-            <button class="btn btn-ghost" id="torchBtn" onclick="toggleTorch()" disabled style="flex:1;">🔦 Off</button>
-          </div>
+            <div class="field">
+              <label class="field-label">
+                <span>Saturation</span>
+                <span class="value-badge" id="saturationLabel">1.00x</span>
+              </label>
+              <input type="range" id="saturationSlider" min="0" max="2" step="0.05" value="1">
+            </div>
 
-          <div class="divider"></div>
-
-          <div class="section-title" style="justify-content:space-between;">
-            <span>🎨 PC Image Tuning</span>
-            <button class="btn btn-ghost" onclick="resetImageTuning()" style="padding:4px 10px;font-size:11px;">↺ Reset</button>
-          </div>
-
-          <div class="field">
-            <label class="field-label">Brightness <span id="brightnessLabel" style="color:var(--accent);font-weight:600;margin-left:6px;">0</span></label>
-            <input type="range" id="brightnessSlider" min="-50" max="50" step="1" value="0" style="width:100%;accent-color:var(--accent);cursor:pointer;margin-top:6px;">
-          </div>
-
-          <div class="field">
-            <label class="field-label">Contrast <span id="contrastLabel" style="color:var(--accent);font-weight:600;margin-left:6px;">1.00x</span></label>
-            <input type="range" id="contrastSlider" min="0.5" max="2" step="0.05" value="1" style="width:100%;accent-color:var(--accent);cursor:pointer;margin-top:6px;">
-          </div>
-
-          <div class="field">
-            <label class="field-label">Saturation <span id="saturationLabel" style="color:var(--accent);font-weight:600;margin-left:6px;">1.00x</span></label>
-            <input type="range" id="saturationSlider" min="0" max="2" step="0.05" value="1" style="width:100%;accent-color:var(--accent);cursor:pointer;margin-top:6px;">
-          </div>
-
-          <div class="field">
-            <label class="field-label">HDR Tone Boost <span id="toneBoostLabel" style="color:var(--accent);font-weight:600;margin-left:6px;">0%</span></label>
-            <input type="range" id="toneBoostSlider" min="0" max="100" step="5" value="0" style="width:100%;accent-color:var(--accent);cursor:pointer;margin-top:6px;">
+            <div class="field">
+              <label class="field-label">
+                <span>HDR Tone Boost</span>
+                <span class="value-badge" id="toneBoostLabel">0%</span>
+              </label>
+              <input type="range" id="toneBoostSlider" min="0" max="100" step="5" value="0">
+            </div>
           </div>
 
           <div class="message" id="controlsMessage"></div>
         </div>
 
         <div class="panel" id="connect-panel">
-          <div class="section-title">🔗 Pair Device</div>
-          <div class="row" style="margin-bottom:12px;">
-            <button class="btn btn-ghost" id="pairModeQrBtn" onclick="switchPairMode('qr')" style="flex:1;">📱 QR Code</button>
-            <button class="btn btn-primary" id="pairModeCodeBtn" onclick="switchPairMode('code')" style="flex:1;">🔢 Pairing Code</button>
-          </div>
+          <div class="card">
+            <div class="card-header">
+              <div class="section-title">🔗 Pair Device</div>
+            </div>
 
-          <div id="pairQrBox" class="hidden" style="margin-bottom:14px;">
-            <div style="display:flex;flex-direction:column;align-items:center;gap:10px;padding:12px;background:var(--bg-tertiary);border:1px solid var(--border);border-radius:8px;">
-              <div style="background:#fff;padding:8px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;min-width:176px;min-height:176px;">
-                <img id="qrCodeImg" width="160" height="160" alt="ADB QR Code" style="display:none;border-radius:4px;">
-                <span id="qrLoadingText" style="color:#52525b;font-size:12px;">Generating QR...</span>
-              </div>
-              <div id="qrStatusText" style="font-size:12px;color:var(--text-dim);text-align:center;line-height:1.4;">
-                Scan with Phone → Developer options → Wireless debugging → Pair device with QR code
-              </div>
-              <div class="row" style="width:100%;">
-                <button class="btn btn-ghost" onclick="startQrPairingFlow()" style="flex:1;">🔄 New QR</button>
-                <button class="btn btn-ghost" onclick="switchPairMode('code')" style="flex:1;">Cancel</button>
+            <div class="segmented">
+              <button class="btn btn-ghost" id="pairModeQrBtn" onclick="switchPairMode('qr')">📱 QR Code</button>
+              <button class="btn btn-primary" id="pairModeCodeBtn" onclick="switchPairMode('code')">🔢 Pairing Code</button>
+            </div>
+
+            <div id="pairQrBox" class="hidden">
+              <div class="qr-box-inner">
+                <div class="qr-frame">
+                  <img id="qrCodeImg" width="160" height="160" alt="ADB QR Code" style="display:none;border-radius:4px;">
+                  <span id="qrLoadingText" style="color:#52525b;font-size:12px;">Generating QR...</span>
+                </div>
+                <div id="qrStatusText" class="qr-instructions">
+                  Scan with Phone → Developer options → Wireless debugging → Pair device with QR code
+                </div>
+                <div class="grid-2" style="width:100%;">
+                  <button class="btn btn-ghost" onclick="startQrPairingFlow()">🔄 New QR</button>
+                  <button class="btn btn-ghost" onclick="switchPairMode('code')">Cancel</button>
+                </div>
               </div>
             </div>
-          </div>
 
-          <div id="pairCodeBox">
-            <div class="row">
-              <div class="field">
-                <label class="field-label">IP</label>
-                <input type="text" id="pairIp" placeholder="192.168.1.100">
-              </div>
-              <div class="field">
-                <label class="field-label">Port</label>
-                <input type="text" id="pairPort" placeholder="37123">
-              </div>
-            </div>
-            <div class="field">
-              <label class="field-label">Pairing Code</label>
-              <input type="text" id="pairCode" placeholder="123456">
-            </div>
-            <button class="btn btn-primary" id="pairBtn" onclick="pairDevice()">Pair</button>
-          </div>
-
-          <div class="divider"></div>
-
-          <div class="section-title">📶 Connect</div>
-          <div id="savedConnectCard" class="quick-connect-card hidden">
-            <div class="quick-connect-header">
-              <div class="quick-connect-meta">
-                <div class="quick-connect-label" id="savedConnectLabel">Last Connection</div>
-                <div class="quick-connect-target" id="savedConnectTarget">192.168.1.100:5555</div>
-                <div class="quick-connect-sub" id="savedConnectSub">Ready to connect</div>
-              </div>
-              <button class="btn btn-ghost btn-sm" id="editSavedConnectBtn" onclick="toggleManualConnect(true)">Edit</button>
-            </div>
-            <button class="btn btn-primary" id="savedConnectBtn" onclick="connectSavedDevice()" style="width:100%;">📶 Connect</button>
-          </div>
-
-          <div id="manualConnectBox">
-            <div class="row">
-              <div class="field">
-                <label class="field-label">IP</label>
-                <input type="text" id="connectIp" placeholder="192.168.1.100">
+            <div id="pairCodeBox">
+              <div class="field-row" style="margin-bottom: 12px;">
+                <div class="field" style="flex: 2; margin-bottom: 0;">
+                  <label class="field-label">IP Address</label>
+                  <input type="text" id="pairIp" placeholder="192.168.1.100">
+                </div>
+                <div class="field" style="flex: 1; margin-bottom: 0;">
+                  <label class="field-label">Port</label>
+                  <input type="text" id="pairPort" placeholder="37123">
+                </div>
               </div>
               <div class="field">
-                <label class="field-label">Port</label>
-                <input type="text" id="connectPort" placeholder="5555">
+                <label class="field-label">Pairing Code</label>
+                <input type="text" id="pairCode" placeholder="123456">
               </div>
-            </div>
-            <div class="field-row" style="gap: 10px; margin-bottom: 10px;">
-              <button class="btn btn-primary" id="connectBtn" onclick="connectDevice()" style="flex:1;">Connect</button>
-              <button class="btn btn-ghost hidden" id="cancelEditConnectBtn" onclick="toggleManualConnect(false)">Cancel</button>
+              <button class="btn btn-primary" id="pairBtn" onclick="pairDevice()" style="width: 100%;">Pair Device</button>
             </div>
           </div>
 
-          <div class="field-row" style="gap: 10px; margin-top: 8px;">
-            <button class="btn btn-ghost" id="disconnectBtn" onclick="disconnectDevices()" style="flex:1;">Disconnect All</button>
-            <button class="btn btn-ghost" id="endDebuggingBtn" onclick="endDebuggingSession()" style="flex:1;">End ADB session</button>
+          <div class="card">
+            <div class="card-header">
+              <div class="section-title">📶 Wireless Connect</div>
+            </div>
+
+            <div id="savedConnectCard" class="quick-connect-card in-connect hidden">
+              <div class="quick-connect-header">
+                <div class="quick-connect-meta">
+                  <div class="quick-connect-label" id="savedConnectLabel">Last Connection</div>
+                  <div class="quick-connect-target" id="savedConnectTarget">192.168.1.100:5555</div>
+                  <div class="quick-connect-sub" id="savedConnectSub">Ready to connect</div>
+                </div>
+                <button class="btn btn-ghost btn-sm" id="editSavedConnectBtn" onclick="toggleManualConnect(true)">Edit</button>
+              </div>
+              <button class="btn btn-primary" id="savedConnectBtn" onclick="connectSavedDevice()" style="width:100%;">📶 Connect</button>
+            </div>
+
+            <div id="manualConnectBox">
+              <div class="field-row" style="margin-bottom: 12px;">
+                <div class="field" style="flex: 2; margin-bottom: 0;">
+                  <label class="field-label">IP Address</label>
+                  <input type="text" id="connectIp" placeholder="192.168.1.100">
+                </div>
+                <div class="field" style="flex: 1; margin-bottom: 0;">
+                  <label class="field-label">Port</label>
+                  <input type="text" id="connectPort" placeholder="5555">
+                </div>
+              </div>
+              <div class="field-row">
+                <button class="btn btn-primary" id="connectBtn" onclick="connectDevice()" style="flex:1;">Connect</button>
+                <button class="btn btn-ghost hidden" id="cancelEditConnectBtn" onclick="toggleManualConnect(false)">Cancel</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <button class="btn btn-ghost" id="disconnectBtn" onclick="disconnectDevices()">Disconnect All</button>
+            <button class="btn btn-ghost btn-ghost-danger" id="endDebuggingBtn" onclick="endDebuggingSession()">End ADB Session</button>
           </div>
 
           <div class="message" id="connectMessage"></div>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="message" id="cameraMessage"></div>
+        <div class="actions">
+          <button class="btn btn-primary" id="startBtn" onclick="startStream()">▶ Start Camera</button>
+          <button class="btn btn-danger hidden" id="stopBtn" onclick="stopStream()">⏹ Stop Camera</button>
         </div>
       </div>
     </aside>
@@ -1339,6 +1692,7 @@
       const torchBtn = document.getElementById('torchBtn');
 
       if (!caps || !caps.ok) {
+        statusEl.className = 'hw-status-pill';
         statusEl.textContent = currentStatus.running
           ? (caps?.error || 'Hardware controls unavailable for this stream.')
           : 'Start the camera to enable hardware lens, focus, exposure & HDR controls.';
@@ -1366,6 +1720,7 @@
         focusReticle.classList.add('hidden');
       }
 
+      statusEl.className = 'hw-status-pill active';
       statusEl.textContent = canManualFocus
         ? `Camera ${caps.cameraId}: Auto-Focus, Focus Lock & Manual Focus ready${canTapMeter ? ' • Click preview to focus' : ''}`
         : `Camera ${caps.cameraId}: Fixed-focus lens (Exposure, HDR & Locks ready${canTapMeter ? ' • Click preview to meter' : ''})`;
@@ -1373,7 +1728,7 @@
       afSel.disabled = !canAf && !canManualFocus;
       triggerBtn.disabled = !afModes.includes(1);
       lockBtn.disabled = !canAf;
-      lockBtn.textContent = caps.focusLocked ? '🔒 Locked' : '🔓 Lock';
+      lockBtn.textContent = caps.focusLocked ? '🔒 AF Locked' : '🔓 Lock AF';
       lockBtn.className = caps.focusLocked ? 'btn btn-primary' : 'btn btn-ghost';
 
       if (caps.afMode === 0) afSel.value = 'manual';
@@ -1541,14 +1896,9 @@
           previewEnabled = true;
           previewManuallyDisabled = false;
           if (runtimeInfo?.fxPreview) {
-          cameraPermission = true;
-          document.getElementById('previewText').textContent = 'Preview enabled — click ▶ Start to stream';
-          if (currentStatus.running) {
-            await startPreview();
+            cameraPermission = true;
           }
-          return;
-        }
-        document.getElementById('previewText').textContent = 'Starting preview...';
+          document.getElementById('previewText').textContent = 'Starting preview...';
           const message = runtimeInfo?.output === 'obs'
             ? 'Camera window started. Start OBS Virtual Camera.'
             : 'Stream started';
@@ -1566,7 +1916,7 @@
         console.error('Error starting stream:', e);
       }
       btn.disabled = false;
-      btn.innerHTML = '▶ Start';
+      btn.innerHTML = '▶ Start Camera';
     }
 
     async function stopStream() {
@@ -1588,7 +1938,7 @@
         console.error('Error stopping stream:', e);
       }
       btn.disabled = false;
-      btn.innerHTML = '⏹ Stop';
+      btn.innerHTML = '⏹ Stop Camera';
     }
 
     async function pairDevice() {
