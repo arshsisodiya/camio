@@ -59,6 +59,13 @@ contextBridge.exposeInMainWorld("electronAPI", {
   cancelQrPairing: () => ipcRenderer.invoke("cancel-qr-pairing"),
   adbDisconnect: () => ipcRenderer.invoke("adb-disconnect"),
   adbKillServer: () => ipcRenderer.invoke("adb-kill-server"),
+  startFxPreview: () => ipcRenderer.invoke("start-fx-preview"),
+  stopFxPreview: () => ipcRenderer.invoke("stop-fx-preview"),
+  onFxPreviewFrame: (callback: (frame: { width: number; height: number; data: Uint8Array }) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, frame: { width: number; height: number; data: Uint8Array }) => callback(frame);
+    ipcRenderer.on("fx-preview-frame", listener);
+    return () => ipcRenderer.removeListener("fx-preview-frame", listener);
+  },
 });
 
 declare global {
@@ -81,6 +88,7 @@ declare global {
       getRuntimeInfo: () => Promise<{
         platform: NodeJS.Platform;
         output: "obs" | "v4l2";
+        fxPreview?: boolean;
         captureTitle?: string;
         obsInstalled?: boolean;
         stateDirectory: string;
@@ -89,6 +97,9 @@ declare global {
           scrcpy: { available: boolean; executable: string };
         };
       }>;
+      startFxPreview: () => Promise<boolean>;
+      stopFxPreview: () => Promise<boolean>;
+      onFxPreviewFrame: (callback: (frame: { width: number; height: number; data: Uint8Array }) => void) => () => void;
       startStream: (options: {
         cameraId: string;
         resolution: string;

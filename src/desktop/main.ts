@@ -1,4 +1,6 @@
 import { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage } from "electron";
+import { existsSync } from "fs";
+import { createConnection, Socket } from "net";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import {
@@ -23,6 +25,7 @@ import {
   getQrPairingStatus,
   cancelQrPairing,
   getRuntimeInfo,
+  getFxPreviewSocketPath,
   isLiveEffectsOptions,
   isStartStreamOptions,
 } from "../utils.js";
@@ -241,6 +244,77 @@ function setupIPC() {
     adbKillServer();
     return true;
   });
+
+  ipcMain.handle("start-fx-preview", () => {
+    return startFxPreviewClient();
+  });
+
+  ipcMain.handle("stop-fx-preview", () => {
+    stopFxPreviewClient();
+    return true;
+  });
+}
+
+let fxPreviewSocket: Socket | null = null;
+let fxPreviewTimer: NodeJS.Timeout | null = null;
+
+function stopFxPreviewClient(): void {
+  if (fxPreviewTimer) {
+    clearTimeout(fxPreviewTimer);
+    fxPreviewTimer = null;
+  }
+  if (fxPreviewSocket) {
+    fxPreviewSocket.destroy();
+    fxPreviewSocket = null;
+  }
+}
+
+function startFxPreviewClient(): boolean {
+  stopFxPreviewClient();
+  const sockPath = getFxPreviewSocketPath();
+  if (!existsSync(sockPath)) return false;
+
+  let buf: Buffer = Buffer.alloc(0);
+  const socket = createConnection(sockPath);
+  fxPreviewSocket = socket;
+
+  socket.on("data", (chunk) => {
+    const data = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
+    buf = buf.length === 0 ? data : Buffer.concat([buf, data]);
+    while (buf.length >= 8) {
+      const width = buf.readUInt32LE(0);
+      const height = buf.readUInt32LE(4);
+      if (width < 16 || width > 4096 || height < 16 || height > 4096) {
+        stopFxPreviewClient();
+        return;
+      }
+      const frameBytes = width * height * 4;
+      if (buf.length < 8 + frameBytes) break;
+      const rgba = buf.subarray(8, 8 + frameBytes);
+      buf = buf.subarray(8 + frameBytes);
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send("fx-preview-frame", {
+          width,
+          height,
+          data: new Uint8Array(rgba),
+        });
+      }
+    }
+  });
+
+  socket.on("error", () => {
+    if (fxPreviewSocket === socket) {
+      fxPreviewSocket = null;
+    }
+  });
+
+  socket.on("close", () => {
+    if (fxPreviewSocket === socket) {
+      fxPreviewSocket = null;
+    }
+  });
+
+  return true;
 }
 
 // App lifecycle
@@ -264,6 +338,7 @@ app.on("window-all-closed", () => {
 });
 
 app.on("before-quit", () => {
+  stopFxPreviewClient();
   cancelQrPairing();
   stopStream();
   adbDisconnect();

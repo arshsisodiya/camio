@@ -125,7 +125,7 @@ if [[ ":$PATH:" != *":$HOME/.local/bin:"* ]]; then
 fi
 
 echo ">>> Loading v4l2loopback module..."
-if ! sudo modprobe v4l2loopback card_label="PopDroidCam" exclusive_caps=1; then
+if ! sudo modprobe v4l2loopback devices=3 card_label="PopDroidCam,PopDroidCam-2,PopDroidCam-Raw" exclusive_caps=1,1,1; then
     echo "WARNING: v4l2loopback could not be loaded."
     echo "If the kernel was just updated, reboot and run this setup again."
 fi

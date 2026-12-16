@@ -10,11 +10,15 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
 
 #include <libswscale/swscale.h>
+
+#define MAX_OUT_DEVS 4
 
 static volatile sig_atomic_t g_running = 1;
 static volatile sig_atomic_t g_release_input = 0;
@@ -40,6 +44,77 @@ static int xioctl(int fd, unsigned long request, void *arg) {
 static void sleep_ms(int ms) {
     struct timespec ts = { ms / 1000, (ms % 1000) * 1000000L };
     nanosleep(&ts, NULL);
+}
+
+static uint64_t monotonic_ms(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000ULL + (uint64_t)ts.tv_nsec / 1000000ULL;
+}
+
+static int create_preview_server(const char *sock_path) {
+    if (!sock_path || !sock_path[0]) return -1;
+    unlink(sock_path);
+    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK, 0);
+    if (fd < 0) return -1;
+
+    struct sockaddr_un addr;
+    memset(&addr, 0, sizeof(addr));
+    addr.sun_family = AF_UNIX;
+    if (strlen(sock_path) >= sizeof(addr.sun_path)) {
+        close(fd);
+        return -1;
+    }
+    snprintf(addr.sun_path, sizeof(addr.sun_path), "%s", sock_path);
+
+    if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
+        close(fd);
+        return -1;
+    }
+    if (listen(fd, 2) < 0) {
+        close(fd);
+        unlink(sock_path);
+        return -1;
+    }
+    return fd;
+}
+
+static int send_preview_frame(int client_fd, uint32_t w, uint32_t h, const uint8_t *rgba, size_t rgba_size) {
+    uint8_t header[8];
+    header[0] = (uint8_t)(w & 0xff);
+    header[1] = (uint8_t)((w >> 8) & 0xff);
+    header[2] = (uint8_t)((w >> 16) & 0xff);
+    header[3] = (uint8_t)((w >> 24) & 0xff);
+    header[4] = (uint8_t)(h & 0xff);
+    header[5] = (uint8_t)((h >> 8) & 0xff);
+    header[6] = (uint8_t)((h >> 16) & 0xff);
+    header[7] = (uint8_t)((h >> 24) & 0xff);
+
+    const uint8_t *parts[2] = { header, rgba };
+    size_t lens[2] = { sizeof(header), rgba_size };
+    for (int p = 0; p < 2; p++) {
+        size_t sent = 0;
+        while (sent < lens[p]) {
+            ssize_t n = send(client_fd, parts[p] + sent, lens[p] - sent, MSG_NOSIGNAL | MSG_DONTWAIT);
+            if (n > 0) {
+                sent += (size_t)n;
+                continue;
+            }
+            if (n < 0 && errno == EINTR) continue;
+            if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+                if (p == 0 && sent == 0) {
+                    return 0; // Drop frame cleanly without desyncing stream.
+                }
+                struct pollfd pfd = { .fd = client_fd, .events = POLLOUT };
+                if (poll(&pfd, 1, 12) <= 0) {
+                    return -1; // Slow/stalled client; close to preserve framing.
+                }
+                continue;
+            }
+            return -1;
+        }
+    }
+    return 1;
 }
 
 static int even_clamp(int v, int min_v, int max_v) {
@@ -322,15 +397,16 @@ static int open_output_device(const char *path, int *w_io, int *h_io) {
 
 int main(int argc, char **argv) {
     if (argc < 6) {
-        fprintf(stderr, "Usage: %s <input_dev> <output_dev> <out_w> <out_h> <control_file>\n", argv[0]);
+        fprintf(stderr, "Usage: %s <input_dev> <output_dev1[,output_dev2,...]> <out_w> <out_h> <control_file> [preview_sock]\n", argv[0]);
         return 1;
     }
 
     const char *in_path = argv[1];
-    const char *out_path = argv[2];
+    const char *out_spec = argv[2];
     int out_w = even_clamp(atoi(argv[3]), 160, 4096);
     int out_h = even_clamp(atoi(argv[4]), 120, 4096);
     const char *ctrl_path = argv[5];
+    const char *preview_sock_path = argc >= 7 ? argv[6] : NULL;
 
     struct sigaction sa_stop = {0};
     sa_stop.sa_handler = handle_stop;
@@ -341,15 +417,48 @@ int main(int argc, char **argv) {
     sa_rel.sa_handler = handle_release;
     sigaction(SIGUSR1, &sa_rel, NULL);
 
-    int out_fd = open_output_device(out_path, &out_w, &out_h);
-    if (out_fd < 0) return 1;
+    int out_fds[MAX_OUT_DEVS];
+    int out_count = 0;
+    char *out_spec_dup = strdup(out_spec);
+    if (!out_spec_dup) return 1;
+    char *saveptr = NULL;
+    for (char *tok = strtok_r(out_spec_dup, ",", &saveptr); tok && out_count < MAX_OUT_DEVS; tok = strtok_r(NULL, ",", &saveptr)) {
+        if (!tok[0]) continue;
+        int dev_w = out_w;
+        int dev_h = out_h;
+        int fd = open_output_device(tok, &dev_w, &dev_h);
+        if (fd >= 0) {
+            if (out_count == 0) {
+                out_w = dev_w;
+                out_h = dev_h;
+            }
+            out_fds[out_count++] = fd;
+        }
+    }
+    free(out_spec_dup);
+    if (out_count == 0) return 1;
+
+    int preview_srv_fd = create_preview_server(preview_sock_path);
+    int preview_client_fd = -1;
+    uint64_t last_preview_ms = 0;
+    int prev_w = out_w > 640 ? 640 : out_w;
+    int prev_h = even_clamp((int)((long long)prev_w * out_h / out_w), 90, 720);
+    prev_w = even_clamp(prev_w, 160, 640);
+    size_t prev_rgba_size = (size_t)prev_w * (size_t)prev_h * 4;
+    uint8_t *prev_rgba = malloc(prev_rgba_size);
+    struct SwsContext *prev_sws = NULL;
 
     size_t out_y_size = (size_t)out_w * (size_t)out_h;
     size_t out_uv_size = out_y_size / 4;
     size_t out_frame_size = out_y_size + out_uv_size * 2;
     uint8_t *out_buf = malloc(out_frame_size);
-    if (!out_buf) {
-        close(out_fd);
+    if (!out_buf || !prev_rgba) {
+        free(out_buf);
+        free(prev_rgba);
+        for (int i = 0; i < out_count; i++) close(out_fds[i]);
+        if (preview_client_fd >= 0) close(preview_client_fd);
+        if (preview_srv_fd >= 0) close(preview_srv_fd);
+        if (preview_sock_path) unlink(preview_sock_path);
         return 1;
     }
     fill_yu12_black(out_buf, out_w, out_h);
@@ -566,7 +675,49 @@ int main(int argc, char **argv) {
                 }
 
                 apply_luts_yu12(out_buf, out_y_size, out_uv_size, &cfg);
-                write_all(out_fd, out_buf, out_frame_size);
+                for (int i = 0; i < out_count; i++) {
+                    write_all(out_fds[i], out_buf, out_frame_size);
+                }
+
+                if (preview_srv_fd >= 0) {
+                    int acc = accept(preview_srv_fd, NULL, NULL);
+                    if (acc >= 0) {
+                        int sndbuf = 2 * 1024 * 1024;
+                        setsockopt(acc, SOL_SOCKET, SO_SNDBUF, &sndbuf, sizeof(sndbuf));
+                        if (preview_client_fd >= 0) close(preview_client_fd);
+                        preview_client_fd = acc;
+                    }
+                    if (preview_client_fd >= 0) {
+                        uint64_t now_ms = monotonic_ms();
+                        if (now_ms - last_preview_ms >= 30) {
+                            if (!prev_sws) {
+                                prev_sws = sws_getContext(
+                                    out_w, out_h, AV_PIX_FMT_YUV420P,
+                                    prev_w, prev_h, AV_PIX_FMT_RGBA,
+                                    SWS_FAST_BILINEAR, NULL, NULL, NULL
+                                );
+                            }
+                            if (prev_sws) {
+                                const uint8_t *src_slices[3] = {
+                                    out_buf,
+                                    out_buf + out_y_size,
+                                    out_buf + out_y_size + out_uv_size,
+                                };
+                                int src_strides[3] = { out_w, out_w / 2, out_w / 2 };
+                                uint8_t *dst_slices[1] = { prev_rgba };
+                                int dst_strides[1] = { prev_w * 4 };
+                                sws_scale(prev_sws, src_slices, src_strides, 0, out_h, dst_slices, dst_strides);
+                                int sres = send_preview_frame(preview_client_fd, (uint32_t)prev_w, (uint32_t)prev_h, prev_rgba, prev_rgba_size);
+                                if (sres < 0) {
+                                    close(preview_client_fd);
+                                    preview_client_fd = -1;
+                                } else {
+                                    last_preview_ms = now_ms;
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             if (xioctl(in_fd, VIDIOC_QBUF, &buf) < 0) {
@@ -587,8 +738,13 @@ int main(int argc, char **argv) {
     }
 
     if (sws) sws_freeContext(sws);
+    if (prev_sws) sws_freeContext(prev_sws);
     free(rot_buf);
     free(out_buf);
-    close(out_fd);
+    free(prev_rgba);
+    for (int i = 0; i < out_count; i++) close(out_fds[i]);
+    if (preview_client_fd >= 0) close(preview_client_fd);
+    if (preview_srv_fd >= 0) close(preview_srv_fd);
+    if (preview_sock_path) unlink(preview_sock_path);
     return 0;
 }

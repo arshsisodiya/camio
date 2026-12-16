@@ -352,6 +352,7 @@
   <div class="app">
     <div class="preview-section">
       <video id="previewVideo" class="preview-video" autoplay playsinline muted></video>
+      <canvas id="previewCanvas" class="preview-video hidden"></canvas>
       <div class="focus-reticle hidden" id="focusReticle"></div>
       <div class="preview-overlay" id="previewOverlay">
         <div class="preview-icon">📹</div>
@@ -687,6 +688,14 @@
         previewEnabled = true;
         previewManuallyDisabled = false;
         document.getElementById('enablePreviewBtn').textContent = 'Resume Preview';
+        if (runtimeInfo?.fxPreview) {
+          cameraPermission = true;
+          document.getElementById('previewText').textContent = 'Preview enabled — click ▶ Start to stream';
+          if (currentStatus.running) {
+            await startPreview();
+          }
+          return;
+        }
         document.getElementById('previewText').textContent = 'Starting preview...';
         if (currentStatus.running) {
           await startPreview();
@@ -720,6 +729,8 @@
 
     let previewRetryTimer = null;
     let previewRetryCount = 0;
+    let fxPreviewUnsub = null;
+    let fxPreviewImageData = null;
     const MAX_PREVIEW_RETRIES = 15;
 
     function isMatchingPreviewLabel(label) {
@@ -732,6 +743,41 @@
     async function startPreview() {
       if (!previewEnabled) return;
       if (previewRetryTimer) { clearTimeout(previewRetryTimer); previewRetryTimer = null; }
+      if (runtimeInfo?.fxPreview) {
+        const videoEl = document.getElementById('previewVideo');
+        const canvasEl = document.getElementById('previewCanvas');
+        const ctx = canvasEl.getContext('2d');
+        if (!fxPreviewUnsub) {
+          fxPreviewUnsub = api.onFxPreviewFrame((frame) => {
+            if (!previewEnabled || !currentStatus.running || !ctx) return;
+            if (canvasEl.width !== frame.width || canvasEl.height !== frame.height) {
+              canvasEl.width = frame.width;
+              canvasEl.height = frame.height;
+              fxPreviewImageData = ctx.createImageData(frame.width, frame.height);
+            }
+            if (!fxPreviewImageData || fxPreviewImageData.width !== frame.width || fxPreviewImageData.height !== frame.height) {
+              fxPreviewImageData = ctx.createImageData(frame.width, frame.height);
+            }
+            fxPreviewImageData.data.set(frame.data);
+            ctx.putImageData(fxPreviewImageData, 0, 0);
+            if (canvasEl.classList.contains('hidden')) {
+              videoEl.classList.add('hidden');
+              canvasEl.classList.remove('hidden');
+              document.getElementById('previewOverlay').classList.add('hidden');
+              document.getElementById('stopPreviewBtn').classList.remove('hidden');
+            }
+          });
+        }
+        const ok = await api.startFxPreview();
+        if (ok) {
+          previewRetryCount = 0;
+        } else if (currentStatus.running && previewEnabled && previewRetryCount < MAX_PREVIEW_RETRIES) {
+          previewRetryCount++;
+          document.getElementById('previewText').textContent = 'Waiting for camera feed...';
+          previewRetryTimer = setTimeout(startPreview, 300);
+        }
+        return;
+      }
       try {
         if (previewStream) {
           previewStream.getTracks().forEach(t => t.stop());
@@ -796,11 +842,20 @@
     function stopPreview() {
       if (previewRetryTimer) { clearTimeout(previewRetryTimer); previewRetryTimer = null; }
       previewRetryCount = 0;
+      if (fxPreviewUnsub) {
+        fxPreviewUnsub();
+        fxPreviewUnsub = null;
+      }
+      if (runtimeInfo?.fxPreview) {
+        void api.stopFxPreview();
+      }
       if (previewStream) {
         previewStream.getTracks().forEach(t => t.stop());
         previewStream = null;
       }
       document.getElementById('previewVideo').srcObject = null;
+      document.getElementById('previewVideo').classList.remove('hidden');
+      document.getElementById('previewCanvas').classList.add('hidden');
       document.getElementById('previewOverlay').classList.remove('hidden');
       document.getElementById('stopPreviewBtn').classList.add('hidden');
     }
@@ -1271,6 +1326,7 @@
       const lockBtn = document.getElementById('focusLockBtn');
       const meteringResetBtn = document.getElementById('meteringResetBtn');
       const previewVideo = document.getElementById('previewVideo');
+      const previewCanvas = document.getElementById('previewCanvas');
       const focusReticle = document.getElementById('focusReticle');
       const focusSlider = document.getElementById('focusDistSlider');
       const focusLabel = document.getElementById('focusDistLabel');
@@ -1290,6 +1346,7 @@
           el.disabled = true;
         });
         previewVideo.classList.remove('tap-focus-ready');
+        previewCanvas.classList.remove('tap-focus-ready');
         focusReticle.classList.add('hidden');
         focusLabel.textContent = 'Auto';
         return;
@@ -1303,6 +1360,7 @@
       const hasMeteringRegion = Number(caps.meteringX) >= 0 && Number(caps.meteringY) >= 0;
 
       previewVideo.classList.toggle('tap-focus-ready', canTapMeter);
+      previewCanvas.classList.toggle('tap-focus-ready', canTapMeter);
       meteringResetBtn.disabled = !canTapMeter || !hasMeteringRegion;
       if (!hasMeteringRegion) {
         focusReticle.classList.add('hidden');
@@ -1482,7 +1540,15 @@
         if (res.success) {
           previewEnabled = true;
           previewManuallyDisabled = false;
-          document.getElementById('previewText').textContent = 'Starting preview...';
+          if (runtimeInfo?.fxPreview) {
+          cameraPermission = true;
+          document.getElementById('previewText').textContent = 'Preview enabled — click ▶ Start to stream';
+          if (currentStatus.running) {
+            await startPreview();
+          }
+          return;
+        }
+        document.getElementById('previewText').textContent = 'Starting preview...';
           const message = runtimeInfo?.output === 'obs'
             ? 'Camera window started. Start OBS Virtual Camera.'
             : 'Stream started';
@@ -1787,19 +1853,20 @@
 
     (function setupTapToFocus() {
       const video = document.getElementById('previewVideo');
+      const canvas = document.getElementById('previewCanvas');
       const reticle = document.getElementById('focusReticle');
       const section = video.parentElement;
       let reticleFadeTimer = null;
 
-      video.addEventListener('click', (e) => {
+      function handleTap(targetEl, mediaW, mediaH, e) {
         if (!currentStatus.running || !hwCaps?.ok) return;
         if (!hwCaps.afRegionsAvail && !hwCaps.aeRegionsAvail) return;
-        if (!video.videoWidth || !video.videoHeight) return;
+        if (!mediaW || !mediaH) return;
 
-        const rect = video.getBoundingClientRect();
+        const rect = targetEl.getBoundingClientRect();
         if (rect.width <= 0 || rect.height <= 0) return;
 
-        const videoAspect = video.videoWidth / video.videoHeight;
+        const videoAspect = mediaW / mediaH;
         const elemAspect = rect.width / rect.height;
         let renderW = rect.width;
         let renderH = rect.height;
@@ -1849,7 +1916,10 @@
         }
 
         void sendHwCommand('TAP_FOCUS', `${sx.toFixed(4)} ${sy.toFixed(4)}`);
-      });
+      }
+
+      video.addEventListener('click', (e) => handleTap(video, video.videoWidth, video.videoHeight, e));
+      canvas.addEventListener('click', (e) => handleTap(canvas, canvas.width, canvas.height, e));
     })();
     document.getElementById('focusDistSlider').addEventListener('input', e => {
       document.getElementById('focusDistLabel').textContent = `${Number.parseFloat(e.target.value).toFixed(1)} D`;

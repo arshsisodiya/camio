@@ -101,6 +101,7 @@ export interface DependencyStatus {
 export interface RuntimeInfo {
   platform: NodeJS.Platform;
   output: "obs" | "v4l2";
+  fxPreview?: boolean;
   captureTitle?: string;
   obsInstalled?: boolean;
   stateDirectory: string;
@@ -336,16 +337,27 @@ function listVirtualVideoDevices(): Array<{ entry: string; name: string }> {
     });
 }
 
-export function findV4l2LoopbackDevice(): string {
+export function findAllOutputV4l2LoopbackDevices(): string[] {
   try {
-    const devices = listVirtualVideoDevices();
-    const primary = devices.find(({ name }) => name === "PopDroidCam")
-      ?? devices.find(({ name }) => (name.includes("PopDroidCam") && !name.includes("Raw")) || name.includes("Android") || name.includes("v4l2loopback"));
-    if (primary) return `/dev/${primary.entry}`;
+    const devices = listVirtualVideoDevices().filter(
+      ({ name }) =>
+        name !== "PopDroidCam-Raw" &&
+        ((name.includes("PopDroidCam") && !name.includes("Raw")) || name.includes("Android") || name.includes("v4l2loopback")),
+    );
+    devices.sort((a, b) => {
+      if (a.name === "PopDroidCam" && b.name !== "PopDroidCam") return -1;
+      if (b.name === "PopDroidCam" && a.name !== "PopDroidCam") return 1;
+      return a.entry.localeCompare(b.entry, undefined, { numeric: true });
+    });
+    if (devices.length > 0) return devices.map(({ entry }) => `/dev/${entry}`);
   } catch {
-    return "/dev/video6";
+    return ["/dev/video6"];
   }
-  return "/dev/video6";
+  return ["/dev/video6"];
+}
+
+export function findV4l2LoopbackDevice(): string {
+  return findAllOutputV4l2LoopbackDevices()[0] ?? "/dev/video6";
 }
 
 export function findRawV4l2LoopbackDevice(): string | null {
@@ -476,6 +488,7 @@ export function getRuntimeInfo(): RuntimeInfo {
   return {
     platform: process.platform,
     output: windows ? "obs" : "v4l2",
+    fxPreview: !windows && Boolean(findRawV4l2LoopbackDevice() && resolveFxBinary()),
     captureTitle: windows ? WINDOWS_CAPTURE_TITLE : undefined,
     obsInstalled: windows ? isObsInstalled() : undefined,
     stateDirectory: getStatePaths().directory,
@@ -1631,7 +1644,12 @@ function getFxPaths() {
     pid: join(paths.directory, "fx.pid"),
     config: join(paths.directory, "fx.conf"),
     log: join(paths.directory, "fx.log"),
+    previewSock: join(paths.directory, "fx-preview.sock"),
   };
+}
+
+export function getFxPreviewSocketPath(): string {
+  return getFxPaths().previewSock;
 }
 
 function resolveFxBinary(): string | null {
@@ -1700,6 +1718,7 @@ export function stopFxProcess(): void {
   const pid = readStoredFxPid();
   activeFxProcess = null;
   removeFile(fx.pid);
+  removeFile(fx.previewSock);
   if (!pid) return;
   try {
     process.kill(pid, "SIGTERM");
@@ -1722,11 +1741,13 @@ async function ensureFxProcess(rawDevice: string, outDevice: string, resolution:
     return true;
   }
 
+  const outDevices = findAllOutputV4l2LoopbackDevices();
+  const outSpec = outDevices.length > 0 ? outDevices.join(",") : outDevice;
   const [widthText, heightText] = resolution.split("x");
   const logFd = openSync(fx.log, "w");
   let child: ChildProcess;
   try {
-    child = spawn(bin, [rawDevice, outDevice, widthText, heightText, fx.config], {
+    child = spawn(bin, [rawDevice, outSpec, widthText, heightText, fx.config, fx.previewSock], {
       detached: true,
       stdio: ["ignore", logFd, logFd],
     });
