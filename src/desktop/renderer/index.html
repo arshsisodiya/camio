@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:;">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:;">
   <title>PopDroidCam</title>
   <style>
     :root {
@@ -241,6 +241,83 @@
     .output-guide strong { color: var(--text); font-weight: 500; }
     .output-steps { padding-left: 20px; margin-top: 8px; }
     .output-steps li + li { margin-top: 4px; }
+    .btn-sm { padding: 6px 10px; font-size: 12px; }
+    .status-banner {
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-tertiary);
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--text-dim);
+    }
+    .status-banner.warning {
+      border-color: rgba(245, 158, 11, 0.45);
+      background: rgba(245, 158, 11, 0.1);
+      color: #fcd34d;
+    }
+    .status-banner.error {
+      border-color: rgba(239, 68, 68, 0.45);
+      background: rgba(239, 68, 68, 0.12);
+      color: #fca5a5;
+    }
+    .status-banner.info {
+      border-color: rgba(59, 130, 246, 0.35);
+      background: rgba(59, 130, 246, 0.1);
+      color: #93c5fd;
+    }
+    .status-banner-title {
+      font-weight: 600;
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .status-banner-actions {
+      margin-top: 8px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .quick-connect-card {
+      padding: 12px;
+      margin-bottom: 14px;
+      border-radius: 8px;
+      border: 1px solid rgba(34, 197, 94, 0.35);
+      background: rgba(34, 197, 94, 0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .quick-connect-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .quick-connect-meta {
+      min-width: 0;
+    }
+    .quick-connect-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .quick-connect-target {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .quick-connect-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
   </style>
 </head>
 <body>
@@ -287,7 +364,20 @@
             <label class="field-label">Device</label>
             <div class="field-row">
               <select id="deviceSelect"><option value="">Select device...</option></select>
-              <button class="btn btn-ghost btn-icon" id="refreshDevicesBtn" onclick="refreshDevices()" title="Refresh">🔄</button>
+              <button class="btn btn-ghost btn-icon" id="refreshDevicesBtn" onclick="refreshDevices()" title="Refresh">↻</button>
+            </div>
+          </div>
+
+          <div id="deviceStatusBanner" class="status-banner hidden"></div>
+
+          <div id="homeQuickConnectCard" class="quick-connect-card hidden">
+            <div class="quick-connect-header">
+              <div class="quick-connect-meta">
+                <div class="quick-connect-label">⚡ Quick Connect</div>
+                <div class="quick-connect-target" id="homeQuickConnectTarget">192.168.1.100:5555</div>
+                <div class="quick-connect-sub" id="homeQuickConnectSub">Last connected device</div>
+              </div>
+              <button class="btn btn-primary btn-sm" id="homeQuickConnectBtn" onclick="quickConnectLastDevice()">Connect</button>
             </div>
           </div>
 
@@ -425,41 +515,81 @@
 
         <div class="panel" id="connect-panel">
           <div class="section-title">🔗 Pair Device</div>
-          <div class="row">
-            <div class="field">
-              <label class="field-label">IP</label>
-              <input type="text" id="pairIp" placeholder="192.168.1.100">
-            </div>
-            <div class="field">
-              <label class="field-label">Port</label>
-              <input type="text" id="pairPort" placeholder="37123">
+          <div class="row" style="margin-bottom:12px;">
+            <button class="btn btn-ghost" id="pairModeQrBtn" onclick="switchPairMode('qr')" style="flex:1;">📱 QR Code</button>
+            <button class="btn btn-primary" id="pairModeCodeBtn" onclick="switchPairMode('code')" style="flex:1;">🔢 Pairing Code</button>
+          </div>
+
+          <div id="pairQrBox" class="hidden" style="margin-bottom:14px;">
+            <div style="display:flex;flex-direction:column;align-items:center;gap:10px;padding:12px;background:var(--bg-tertiary);border:1px solid var(--border);border-radius:8px;">
+              <div style="background:#fff;padding:8px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;min-width:176px;min-height:176px;">
+                <img id="qrCodeImg" width="160" height="160" alt="ADB QR Code" style="display:none;border-radius:4px;">
+                <span id="qrLoadingText" style="color:#52525b;font-size:12px;">Generating QR...</span>
+              </div>
+              <div id="qrStatusText" style="font-size:12px;color:var(--text-dim);text-align:center;line-height:1.4;">
+                Scan with Phone → Developer options → Wireless debugging → Pair device with QR code
+              </div>
+              <div class="row" style="width:100%;">
+                <button class="btn btn-ghost" onclick="startQrPairingFlow()" style="flex:1;">🔄 New QR</button>
+                <button class="btn btn-ghost" onclick="switchPairMode('code')" style="flex:1;">Cancel</button>
+              </div>
             </div>
           </div>
-          <div class="field">
-            <label class="field-label">Pairing Code</label>
-            <input type="text" id="pairCode" placeholder="123456">
+
+          <div id="pairCodeBox">
+            <div class="row">
+              <div class="field">
+                <label class="field-label">IP</label>
+                <input type="text" id="pairIp" placeholder="192.168.1.100">
+              </div>
+              <div class="field">
+                <label class="field-label">Port</label>
+                <input type="text" id="pairPort" placeholder="37123">
+              </div>
+            </div>
+            <div class="field">
+              <label class="field-label">Pairing Code</label>
+              <input type="text" id="pairCode" placeholder="123456">
+            </div>
+            <button class="btn btn-primary" id="pairBtn" onclick="pairDevice()">Pair</button>
           </div>
-          <button class="btn btn-primary" id="pairBtn" onclick="pairDevice()">Pair</button>
 
           <div class="divider"></div>
 
           <div class="section-title">📶 Connect</div>
-          <div class="row">
-            <div class="field">
-              <label class="field-label">IP</label>
-              <input type="text" id="connectIp" placeholder="192.168.1.100">
+          <div id="savedConnectCard" class="quick-connect-card hidden">
+            <div class="quick-connect-header">
+              <div class="quick-connect-meta">
+                <div class="quick-connect-label" id="savedConnectLabel">Last Connection</div>
+                <div class="quick-connect-target" id="savedConnectTarget">192.168.1.100:5555</div>
+                <div class="quick-connect-sub" id="savedConnectSub">Ready to connect</div>
+              </div>
+              <button class="btn btn-ghost btn-sm" id="editSavedConnectBtn" onclick="toggleManualConnect(true)">Edit</button>
             </div>
-            <div class="field">
-              <label class="field-label">Port</label>
-              <input type="text" id="connectPort" placeholder="5555">
-            </div>
-          </div>
-          <div class="field-row" style="gap: 10px;">
-            <button class="btn btn-primary" id="connectBtn" onclick="connectDevice()">Connect</button>
-            <button class="btn btn-ghost" id="disconnectBtn" onclick="disconnectDevices()">Disconnect All</button>
+            <button class="btn btn-primary" id="savedConnectBtn" onclick="connectSavedDevice()" style="width:100%;">📶 Connect</button>
           </div>
 
-          <button class="btn btn-ghost" id="endDebuggingBtn" onclick="endDebuggingSession()">End ADB session</button>
+          <div id="manualConnectBox">
+            <div class="row">
+              <div class="field">
+                <label class="field-label">IP</label>
+                <input type="text" id="connectIp" placeholder="192.168.1.100">
+              </div>
+              <div class="field">
+                <label class="field-label">Port</label>
+                <input type="text" id="connectPort" placeholder="5555">
+              </div>
+            </div>
+            <div class="field-row" style="gap: 10px; margin-bottom: 10px;">
+              <button class="btn btn-primary" id="connectBtn" onclick="connectDevice()" style="flex:1;">Connect</button>
+              <button class="btn btn-ghost hidden" id="cancelEditConnectBtn" onclick="toggleManualConnect(false)">Cancel</button>
+            </div>
+          </div>
+
+          <div class="field-row" style="gap: 10px; margin-top: 8px;">
+            <button class="btn btn-ghost" id="disconnectBtn" onclick="disconnectDevices()" style="flex:1;">Disconnect All</button>
+            <button class="btn btn-ghost" id="endDebuggingBtn" onclick="endDebuggingSession()" style="flex:1;">End ADB session</button>
+          </div>
 
           <div class="message" id="connectMessage"></div>
         </div>
@@ -484,24 +614,42 @@
 
     let hwCaps = null;
     let hwCommandTimer = null;
+    let pairMode = 'code';
+    let qrPollTimer = null;
+    let refreshDevicesPromise = null;
+    let detectCamerasPromise = null;
+    let lastConnection = null;
+    let latestDevices = [];
+    let manualConnectEditing = false;
+    const messageTimers = {};
+
+    function switchToTab(tabName) {
+      document.querySelectorAll('.tab').forEach(t => {
+        t.classList.toggle('active', t.dataset.tab === tabName);
+      });
+      document.querySelectorAll('.panel').forEach(p => {
+        p.classList.toggle('active', p.id === tabName + '-panel');
+      });
+      if (tabName === 'controls' && currentStatus.running) {
+        void refreshHardwareControls();
+      }
+      if (tabName !== 'connect' && pairMode === 'qr') {
+        void stopQrPairingFlow(false);
+      }
+    }
 
     document.querySelectorAll('.tab').forEach(tab => {
-      tab.addEventListener('click', () => {
-        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-        document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
-        tab.classList.add('active');
-        document.getElementById(tab.dataset.tab + '-panel').classList.add('active');
-        if (tab.dataset.tab === 'controls' && currentStatus.running) {
-          void refreshHardwareControls();
-        }
-      });
+      tab.addEventListener('click', () => switchToTab(tab.dataset.tab));
     });
 
     function showMessage(id, text, isError = false) {
       const el = document.getElementById(id);
+      if (messageTimers[id]) clearTimeout(messageTimers[id]);
       el.textContent = text;
       el.className = 'message ' + (isError ? 'error' : 'success');
-      setTimeout(() => el.className = 'message', 4000);
+      messageTimers[id] = setTimeout(() => {
+        el.className = 'message';
+      }, isError ? 6500 : 4000);
     }
 
     async function requestCameraAccess() {
@@ -546,7 +694,7 @@
 
     function isMatchingPreviewLabel(label) {
       const normalized = (label || '').toLowerCase();
-      if (!normalized) return false;
+      if (!normalized || normalized.includes('popdroidcam-raw')) return false;
       if (runtimeInfo?.output === 'obs') return normalized.includes('obs virtual camera');
       return normalized.includes('popdroidcam') || normalized.includes('android') || normalized.includes('v4l2');
     }
@@ -573,7 +721,9 @@
         }
         if (!previewStream) {
           const devices = await navigator.mediaDevices.enumerateDevices();
-          const cam = devices.find(d => d.kind === 'videoinput' && isMatchingPreviewLabel(d.label));
+          const videoInputs = devices.filter(d => d.kind === 'videoinput');
+          const cam = videoInputs.find(d => (d.label || '').toLowerCase().includes('popdroidcam') && !(d.label || '').toLowerCase().includes('popdroidcam-raw'))
+            || videoInputs.find(d => isMatchingPreviewLabel(d.label));
           if (cam) {
             previewStream = await navigator.mediaDevices.getUserMedia({
               video: { deviceId: { exact: cam.deviceId } }
@@ -581,18 +731,34 @@
           }
         }
         if (previewStream) {
-          document.getElementById('previewVideo').srcObject = previewStream;
+          const videoEl = document.getElementById('previewVideo');
+          const track = previewStream.getVideoTracks()[0];
+          if (track) {
+            track.onended = () => {
+              if (currentStatus.running && previewEnabled && !isSwitching) {
+                document.getElementById('previewText').textContent = 'Preview interrupted — reconnecting...';
+                document.getElementById('previewOverlay').classList.remove('hidden');
+                previewRetryTimer = setTimeout(startPreview, 600);
+              }
+            };
+          }
+          videoEl.srcObject = previewStream;
           document.getElementById('previewOverlay').classList.add('hidden');
           document.getElementById('stopPreviewBtn').classList.remove('hidden');
           previewRetryCount = 0;
         } else if (currentStatus.running && previewEnabled && previewRetryCount < MAX_PREVIEW_RETRIES) {
           previewRetryCount++;
-          previewRetryTimer = setTimeout(startPreview, 1000);
+          document.getElementById('previewText').textContent = 'Waiting for camera feed...';
+          previewRetryTimer = setTimeout(startPreview, 800);
+        } else if (currentStatus.running && previewEnabled) {
+          document.getElementById('previewText').textContent = 'Preview unavailable — click Retry Preview or check camera';
         }
       } catch (e) {
         if (currentStatus.running && previewEnabled && previewRetryCount < MAX_PREVIEW_RETRIES) {
           previewRetryCount++;
-          previewRetryTimer = setTimeout(startPreview, 1000);
+          previewRetryTimer = setTimeout(startPreview, 800);
+        } else if (currentStatus.running && previewEnabled) {
+          document.getElementById('previewText').textContent = 'Camera busy or unavailable for preview';
         }
       }
     }
@@ -654,111 +820,325 @@
       }
     }
 
-    async function refreshDevices() {
-      const sel = document.getElementById('deviceSelect');
-      const btn = document.getElementById('refreshDevicesBtn');
-      const originalContent = btn.innerHTML;
-      btn.innerHTML = '<span class="loader"></span>';
-      btn.disabled = true;
-      sel.innerHTML = '<option value="">Loading...</option>';
-      sel.disabled = true;
-      try {
-        if (runtimeInfo && !runtimeInfo.dependencies.adb.available) {
-          sel.innerHTML = '<option value="">ADB not installed</option>';
-          showMessage('cameraMessage', `ADB not found: ${runtimeInfo.dependencies.adb.executable}`, true);
-          return;
-        }
-        const devices = await api.getDevices();
-        sel.innerHTML = '<option value="">Select device...</option>';
-        if (!devices.length) {
-          sel.innerHTML = '<option value="">No authorized devices</option>';
-          if (runtimeInfo?.platform === 'win32') {
-            showMessage('cameraMessage', 'No phone found. Unlock it, approve USB debugging, or install its OEM ADB driver.', true);
+    function getDeviceStateErrorMessage(state) {
+      if (state === 'unauthorized') {
+        return 'USB debugging is not authorized. Unlock your phone and tap "Allow USB debugging" on the prompt, then click Refresh.';
+      }
+      if (state === 'no permissions') {
+        return 'USB debugging permission denied on this computer (udev rules). Check USB permissions or reconnect, then click Refresh.';
+      }
+      if (state === 'offline') {
+        return 'Device is offline. Replug the USB cable or toggle USB Debugging / Wireless Debugging on your phone, then click Refresh.';
+      }
+      return `Device is ${state}. Ensure USB Debugging is enabled and approved on your phone.`;
+    }
+
+    function renderCameraConnectionState(devices) {
+      const banner = document.getElementById('deviceStatusBanner');
+      const quickCard = document.getElementById('homeQuickConnectCard');
+      const adbAvailable = !runtimeInfo || runtimeInfo.dependencies.adb.available;
+
+      banner.className = 'status-banner hidden';
+      banner.innerHTML = '';
+      quickCard.classList.add('hidden');
+
+      if (!adbAvailable) {
+        banner.className = 'status-banner error';
+        banner.innerHTML = `
+          <div class="status-banner-title">⚠️ ADB Not Found</div>
+          <div>ADB executable is missing (${runtimeInfo.dependencies.adb.executable}). Install Android Platform Tools to connect your phone.</div>
+        `;
+        return;
+      }
+
+      const authorized = devices.filter(d => d.state === 'device');
+      const unauthorized = devices.filter(d => d.state === 'unauthorized');
+      const noPerms = devices.filter(d => d.state === 'no permissions');
+      const offline = devices.filter(d => d.state === 'offline');
+
+      // Edge cases: USB debugging not connected properly — show proper message & block Quick Connect until resolved
+      if (unauthorized.length > 0 && authorized.length === 0) {
+        banner.className = 'status-banner warning';
+        banner.innerHTML = `
+          <div class="status-banner-title">🔒 USB Debugging Not Authorized</div>
+          <div>Unlock your phone and tap <strong>Allow USB debugging</strong> (check <em>Always allow from this computer</em>), then click Refresh.</div>
+          <div class="status-banner-actions">
+            <button class="btn btn-ghost btn-sm" onclick="refreshDevices()">↻ Check Again</button>
+          </div>
+        `;
+        return;
+      }
+
+      if (noPerms.length > 0 && authorized.length === 0) {
+        banner.className = 'status-banner error';
+        banner.innerHTML = `
+          <div class="status-banner-title">🚫 USB Permission Denied</div>
+          <div>Your system cannot access the phone over USB (missing udev rules). Reconnect USB or configure ADB udev permissions, then click Refresh.</div>
+          <div class="status-banner-actions">
+            <button class="btn btn-ghost btn-sm" onclick="refreshDevices()">↻ Check Again</button>
+          </div>
+        `;
+        return;
+      }
+
+      if (offline.length > 0 && authorized.length === 0) {
+        banner.className = 'status-banner warning';
+        banner.innerHTML = `
+          <div class="status-banner-title">🔌 Device Offline</div>
+          <div>Unplug and replug the USB cable, or toggle USB Debugging / Wireless Debugging on your phone.</div>
+          <div class="status-banner-actions">
+            <button class="btn btn-ghost btn-sm" onclick="refreshDevices()">↻ Check Again</button>
+            <button class="btn btn-ghost btn-sm" onclick="switchToTab('connect')">Open Connect Tab</button>
+          </div>
+        `;
+        return;
+      }
+
+      if (authorized.length === 0) {
+        const driverHint = runtimeInfo?.platform === 'win32'
+          ? ' or install your phone’s OEM ADB driver'
+          : '';
+        banner.className = 'status-banner info';
+        banner.innerHTML = `
+          <div class="status-banner-title">📱 No Phone Connected</div>
+          <div>Plug in via USB with <strong>USB Debugging</strong> enabled (Settings → Developer options → USB debugging)${driverHint}, or connect over Wi‑Fi.</div>
+          <div class="status-banner-actions">
+            <button class="btn btn-ghost btn-sm" onclick="refreshDevices()">↻ Check USB</button>
+            <button class="btn btn-ghost btn-sm" onclick="switchToTab('connect')">📶 Connect Tab</button>
+          </div>
+        `;
+      } else if (unauthorized.length > 0 || noPerms.length > 0 || offline.length > 0) {
+        banner.className = 'status-banner warning';
+        banner.innerHTML = `
+          <div class="status-banner-title">⚠️ Another Device Needs Attention</div>
+          <div>${getDeviceStateErrorMessage((unauthorized[0] || noPerms[0] || offline[0]).state)}</div>
+        `;
+      }
+
+      if (lastConnection && lastConnection.ip && lastConnection.port) {
+        const target = `${lastConnection.ip}:${lastConnection.port}`;
+        const alreadyConnected = authorized.some(d => d.serial === target);
+        if (!alreadyConnected) {
+          document.getElementById('homeQuickConnectTarget').textContent = lastConnection.model
+            ? `${lastConnection.model} · ${target}`
+            : target;
+          document.getElementById('homeQuickConnectSub').textContent = authorized.length > 0
+            ? 'Switch to last Wi‑Fi device'
+            : 'Last connected Wi‑Fi device';
+          const qBtn = document.getElementById('homeQuickConnectBtn');
+          if (!qBtn.disabled) {
+            qBtn.textContent = `Connect`;
           }
-          return;
+          quickCard.classList.remove('hidden');
         }
-        devices.forEach(d => {
-          const opt = document.createElement('option');
-          opt.value = d.serial;
-          const name = d.model || d.serial;
-          const batteryInfo = d.battery !== undefined 
-            ? ` [${d.battery}%${d.charging ? '⚡' : ''}]` 
-            : '';
-          opt.textContent = `${d.type === 'WiFi' ? '📶' : '🔌'} ${name}${batteryInfo}`;
-          sel.appendChild(opt);
-        });
-        const authorizedDevices = devices.filter(d => d.state === 'device');
-        if (devices.length === 1) {
-          sel.value = devices[0].serial;
-        } else if (authorizedDevices.length >= 1) {
-          sel.value = authorizedDevices[0].serial;
-        }
-        const selectedDevice = devices.find(d => d.serial === sel.value);
-        if (selectedDevice && selectedDevice.state === 'device') {
-          await detectCameras();
-        }
-      } catch (e) {
-        sel.innerHTML = '<option value="">Error</option>';
-        console.error('Error refreshing devices:', e);
-      } finally {
-        btn.innerHTML = originalContent;
-        btn.disabled = false;
-        sel.disabled = false;
       }
     }
 
+    function renderSavedConnectionUi() {
+      const card = document.getElementById('savedConnectCard');
+      const manualBox = document.getElementById('manualConnectBox');
+      const cancelBtn = document.getElementById('cancelEditConnectBtn');
+
+      if (lastConnection && lastConnection.ip && lastConnection.port && !manualConnectEditing) {
+        const target = `${lastConnection.ip}:${lastConnection.port}`;
+        const isConnected = latestDevices.some(d => d.state === 'device' && d.serial === target);
+        document.getElementById('savedConnectLabel').textContent = lastConnection.model
+          ? `Last Connection · ${lastConnection.model}`
+          : 'Last Connection';
+        document.getElementById('savedConnectTarget').textContent = target;
+        document.getElementById('savedConnectSub').textContent = isConnected
+          ? 'Currently connected over Wi‑Fi'
+          : 'Click below to reconnect';
+        const savedBtn = document.getElementById('savedConnectBtn');
+        if (!savedBtn.disabled) {
+          savedBtn.textContent = isConnected ? `✓ Connected (${target})` : `📶 Connect ${target}`;
+        }
+        card.classList.remove('hidden');
+        manualBox.classList.add('hidden');
+        cancelBtn.classList.remove('hidden');
+      } else {
+        card.classList.add('hidden');
+        manualBox.classList.remove('hidden');
+        if (lastConnection && lastConnection.ip && lastConnection.port) {
+          cancelBtn.classList.remove('hidden');
+        } else {
+          cancelBtn.classList.add('hidden');
+        }
+      }
+    }
+
+    function toggleManualConnect(editing) {
+      manualConnectEditing = editing;
+      if (editing && lastConnection) {
+        document.getElementById('connectIp').value = lastConnection.ip || '';
+        document.getElementById('connectPort').value = lastConnection.port || '';
+      }
+      renderSavedConnectionUi();
+    }
+
+    async function refreshDevices(preferredSerial) {
+      if (refreshDevicesPromise) return refreshDevicesPromise;
+      refreshDevicesPromise = (async () => {
+        const sel = document.getElementById('deviceSelect');
+        const btn = document.getElementById('refreshDevicesBtn');
+        btn.innerHTML = '<span class="loader"></span>';
+        btn.disabled = true;
+        sel.innerHTML = '<option value="">Loading...</option>';
+        sel.disabled = true;
+        let selectedAuthorized = false;
+        try {
+          if (runtimeInfo && !runtimeInfo.dependencies.adb.available) {
+            latestDevices = [];
+            sel.innerHTML = '<option value="">ADB not installed</option>';
+            renderCameraConnectionState([]);
+            renderSavedConnectionUi();
+            return;
+          }
+          const devices = await api.getDevices();
+          latestDevices = devices;
+          if (api.getLastConnection) {
+            const refreshedLast = await api.getLastConnection();
+            if (refreshedLast) lastConnection = refreshedLast;
+          }
+          sel.innerHTML = '<option value="">Select device...</option>';
+          if (!devices.length) {
+            sel.innerHTML = '<option value="">No devices connected</option>';
+            renderCameraConnectionState([]);
+            renderSavedConnectionUi();
+            return;
+          }
+          devices.forEach(d => {
+            const opt = document.createElement('option');
+            opt.value = d.serial;
+            const name = d.model || d.serial;
+            const batteryInfo = d.battery !== undefined 
+              ? ` [${d.battery}%${d.charging ? '⚡' : ''}]` 
+              : '';
+            const stateTag = d.state !== 'device' ? ` (${d.state})` : '';
+            opt.textContent = `${d.type === 'WiFi' ? '📶' : '🔌'} ${name}${batteryInfo}${stateTag}`;
+            sel.appendChild(opt);
+          });
+          const authorizedDevices = devices.filter(d => d.state === 'device');
+          if (preferredSerial && devices.some(d => d.serial === preferredSerial && d.state === 'device')) {
+            sel.value = preferredSerial;
+          } else if (devices.length === 1) {
+            sel.value = devices[0].serial;
+          } else if (authorizedDevices.length >= 1) {
+            sel.value = authorizedDevices[0].serial;
+          }
+          const selectedDevice = devices.find(d => d.serial === sel.value);
+          selectedAuthorized = Boolean(selectedDevice && selectedDevice.state === 'device');
+          renderCameraConnectionState(devices);
+          renderSavedConnectionUi();
+        } catch (e) {
+          latestDevices = [];
+          sel.innerHTML = '<option value="">Error</option>';
+          console.error('Error refreshing devices:', e);
+        } finally {
+          btn.innerHTML = '↻';
+          btn.disabled = false;
+          sel.disabled = false;
+          refreshDevicesPromise = null;
+        }
+        if (selectedAuthorized) {
+          await detectCameras();
+        }
+      })();
+      return refreshDevicesPromise;
+    }
+
     async function detectCameras() {
-      const serial = document.getElementById('deviceSelect').value || undefined;
-      const camSel = document.getElementById('cameraSelect');
-      const resSel = document.getElementById('resolutionSelect');
-      const fpsSel = document.getElementById('fpsSelect');
-      const btn = document.getElementById('detectCamerasBtn');
-      const originalContent = btn.innerHTML;
-      btn.innerHTML = '<span class="loader"></span>';
-      btn.disabled = true;
-      camSel.innerHTML = '<option value="">Detecting...</option>';
-      camSel.disabled = true;
-      resSel.innerHTML = '<option value="">...</option>';
-      resSel.disabled = true;
-      fpsSel.innerHTML = '<option value="">...</option>';
-      fpsSel.disabled = true;
-      try {
-        cameras = await api.getCameras(serial);
-        const ids = Object.keys(cameras);
-        camSel.innerHTML = '<option value="">Select...</option>';
-        if (!ids.length) {
-          camSel.innerHTML = '<option value="">No cameras</option>';
+      if (detectCamerasPromise) return detectCamerasPromise;
+      detectCamerasPromise = (async () => {
+        const serial = document.getElementById('deviceSelect').value || undefined;
+        const selectedDevice = latestDevices.find(d => d.serial === serial);
+        if (selectedDevice && selectedDevice.state !== 'device') {
+          showMessage('cameraMessage', getDeviceStateErrorMessage(selectedDevice.state), true);
           return;
         }
-        ids.forEach(id => {
-          const c = cameras[id];
-          const opt = document.createElement('option');
-          opt.value = id;
-          opt.textContent = `${c.facing === 'back' ? '📷' : '🤳'} ${id} (${c.facing})`;
-          camSel.appendChild(opt);
-        });
-        camSel.onchange = () => {
+        const camSel = document.getElementById('cameraSelect');
+        const resSel = document.getElementById('resolutionSelect');
+        const fpsSel = document.getElementById('fpsSelect');
+        const btn = document.getElementById('detectCamerasBtn');
+        btn.innerHTML = '<span class="loader"></span>';
+        btn.disabled = true;
+        camSel.innerHTML = '<option value="">Detecting...</option>';
+        camSel.disabled = true;
+        resSel.innerHTML = '<option value="">...</option>';
+        resSel.disabled = true;
+        fpsSel.innerHTML = '<option value="">...</option>';
+        fpsSel.disabled = true;
+        try {
+          cameras = await api.getCameras(serial);
+          const ids = Object.keys(cameras);
+          camSel.innerHTML = '<option value="">Select...</option>';
+          if (!ids.length) {
+            camSel.innerHTML = '<option value="">No cameras</option>';
+            resSel.innerHTML = '<option value="">-</option>';
+            fpsSel.innerHTML = '<option value="">-</option>';
+            return;
+          }
+          ids.forEach(id => {
+            const c = cameras[id];
+            const opt = document.createElement('option');
+            opt.value = id;
+            const icon = c.facing === 'back' ? '📷' : (c.facing === 'front' ? '🤳' : '🎥');
+            opt.textContent = c.label ? `${icon} ${id} · ${c.facing} · ${c.label}` : `${icon} ${id} (${c.facing})`;
+            camSel.appendChild(opt);
+          });
+          camSel.onchange = () => {
+            updateCameraOpts();
+            scheduleLiveSwitch();
+          };
+          camSel.value = ids.find(id => cameras[id].facing === 'back') || ids[0];
           updateCameraOpts();
-          scheduleLiveSwitch();
-        };
-        camSel.value = ids.find(id => cameras[id].facing === 'back') || ids[0];
-        updateCameraOpts();
-      } catch (e) {
-        camSel.innerHTML = '<option value="">Error</option>';
-        console.error('Error detecting cameras:', e);
-      } finally {
-        btn.innerHTML = originalContent;
-        btn.disabled = false;
-        camSel.disabled = false;
-        resSel.disabled = false;
-        fpsSel.disabled = false;
+        } catch (e) {
+          camSel.innerHTML = '<option value="">Error</option>';
+          resSel.innerHTML = '<option value="">-</option>';
+          fpsSel.innerHTML = '<option value="">-</option>';
+          console.error('Error detecting cameras:', e);
+        } finally {
+          btn.innerHTML = 'Detect';
+          btn.disabled = false;
+          camSel.disabled = false;
+          resSel.disabled = false;
+          fpsSel.disabled = false;
+          detectCamerasPromise = null;
+        }
+      })();
+      return detectCamerasPromise;
+    }
+
+    function updateFpsOpts(preserveCurrent = false) {
+      const id = document.getElementById('cameraSelect').value;
+      const res = document.getElementById('resolutionSelect').value;
+      const fpsSel = document.getElementById('fpsSelect');
+      if (!id || !cameras[id]) return;
+      const cam = cameras[id];
+      const prev = preserveCurrent ? fpsSel.value : '';
+      const standardFps = cam.fps || [];
+      const hsFps = (cam.highSpeedFps && res && cam.highSpeedFps[res]) ? cam.highSpeedFps[res] : [];
+      const allFps = Array.from(new Set([...standardFps, ...hsFps]))
+        .sort((a, b) => Number(a) - Number(b));
+
+      fpsSel.innerHTML = '';
+      allFps.forEach(f => {
+        const opt = document.createElement('option');
+        opt.value = f;
+        const isHsOnly = !standardFps.includes(f) && hsFps.includes(f);
+        opt.textContent = isHsOnly ? `${f} fps (High-Speed)` : `${f} fps`;
+        fpsSel.appendChild(opt);
+      });
+      if (prev && allFps.includes(prev)) {
+        fpsSel.value = prev;
+      } else {
+        fpsSel.value = standardFps.find(f => f === '30') || allFps.find(f => f === '30') || standardFps[standardFps.length - 1] || allFps[allFps.length - 1];
       }
     }
 
     function updateCameraOpts() {
       const id = document.getElementById('cameraSelect').value;
       const resSel = document.getElementById('resolutionSelect');
-      const fpsSel = document.getElementById('fpsSelect');
       if (!id || !cameras[id]) return;
       const cam = cameras[id];
       const pref = ['1920x1080', '1280x720', '3840x2160'];
@@ -770,14 +1150,7 @@
         resSel.appendChild(opt);
       });
       resSel.value = cam.resolutions.find(r => r === '1920x1080') || cam.resolutions[0];
-      fpsSel.innerHTML = '';
-      cam.fps.forEach(f => {
-        const opt = document.createElement('option');
-        opt.value = f;
-        opt.textContent = f + ' fps';
-        fpsSel.appendChild(opt);
-      });
-      fpsSel.value = cam.fps.find(f => f === '30') || cam.fps[cam.fps.length - 1];
+      updateFpsOpts(false);
     }
 
     function formatZoomValue(raw) {
@@ -802,11 +1175,18 @@
     }
 
     function getStreamOptions() {
+      const cameraId = document.getElementById('cameraSelect').value;
+      const resolution = document.getElementById('resolutionSelect').value;
+      const fps = document.getElementById('fpsSelect').value;
+      const cam = cameras[cameraId];
+      const hsList = cam?.highSpeedFps?.[resolution] ?? [];
+      const highSpeed = Boolean(cam && fps && !cam.fps.includes(fps) && hsList.includes(fps));
       return {
         serial: document.getElementById('deviceSelect').value || undefined,
-        cameraId: document.getElementById('cameraSelect').value,
-        resolution: document.getElementById('resolutionSelect').value,
-        fps: document.getElementById('fpsSelect').value,
+        cameraId,
+        resolution,
+        fps,
+        highSpeed,
         rotation: document.getElementById('rotationSelect').value,
         quality: document.getElementById('qualitySelect').value,
         mirror: document.getElementById('mirrorSelect').value,
@@ -1022,10 +1402,14 @@
             setTimeout(() => { void startPreview(); }, 350);
           }
         } else {
-          showMessage('cameraMessage', res.error || 'Failed to switch', true);
+          const errMsg = res.error || 'Failed to switch';
+          showMessage('cameraMessage', errMsg, true);
+          document.getElementById('previewText').textContent = errMsg;
+          void refreshHardwareControls();
         }
       } catch (e) {
         showMessage('cameraMessage', 'Error switching settings', true);
+        document.getElementById('previewText').textContent = 'Error switching settings';
         console.error('Error switching settings:', e);
       } finally {
         stopBtn.disabled = false;
@@ -1060,7 +1444,9 @@
           void refreshHardwareControls();
           setTimeout(() => { void startPreview(); }, 250);
         } else {
-          showMessage('cameraMessage', res.error || 'Failed', true);
+          const errMsg = res.error || 'Failed';
+          showMessage('cameraMessage', errMsg, true);
+          document.getElementById('previewText').textContent = errMsg;
         }
       } catch (e) {
         showMessage('cameraMessage', 'Error', true);
@@ -1121,32 +1507,162 @@
       }
     }
 
-    async function connectDevice() {
-      const ip = document.getElementById('connectIp').value;
-      const port = document.getElementById('connectPort').value || '5555';
-      if (!ip) {
-        showMessage('connectMessage', 'Enter IP', true);
-        return;
+    function stopQrPolling() {
+      if (qrPollTimer) {
+        clearInterval(qrPollTimer);
+        qrPollTimer = null;
       }
-      const btn = document.getElementById('connectBtn');
+    }
+
+    async function stopQrPairingFlow(keepUi = true) {
+      stopQrPolling();
+      try {
+        await api.cancelQrPairing();
+      } catch (e) {
+        console.error('Error cancelling QR pairing:', e);
+      }
+      if (!keepUi) {
+        pairMode = 'code';
+        document.getElementById('pairQrBox').classList.add('hidden');
+        document.getElementById('pairCodeBox').classList.remove('hidden');
+        document.getElementById('pairModeQrBtn').className = 'btn btn-ghost';
+        document.getElementById('pairModeCodeBtn').className = 'btn btn-primary';
+      }
+    }
+
+    function switchPairMode(mode) {
+      pairMode = mode;
+      const qrBox = document.getElementById('pairQrBox');
+      const codeBox = document.getElementById('pairCodeBox');
+      const qrBtn = document.getElementById('pairModeQrBtn');
+      const codeBtn = document.getElementById('pairModeCodeBtn');
+      if (mode === 'qr') {
+        qrBox.classList.remove('hidden');
+        codeBox.classList.add('hidden');
+        qrBtn.className = 'btn btn-primary';
+        codeBtn.className = 'btn btn-ghost';
+        void startQrPairingFlow();
+      } else {
+        qrBox.classList.add('hidden');
+        codeBox.classList.remove('hidden');
+        qrBtn.className = 'btn btn-ghost';
+        codeBtn.className = 'btn btn-primary';
+        void stopQrPairingFlow(true);
+      }
+    }
+
+    function renderQrStatus(status) {
+      const img = document.getElementById('qrCodeImg');
+      const loading = document.getElementById('qrLoadingText');
+      const txt = document.getElementById('qrStatusText');
+      if (status.qrDataUrl) {
+        img.src = status.qrDataUrl;
+        img.style.display = 'block';
+        loading.style.display = 'none';
+      }
+      if (status.message) {
+        txt.textContent = status.message;
+      }
+      if (status.phase === 'connected') {
+        stopQrPolling();
+        if (status.deviceIp) document.getElementById('connectIp').value = status.deviceIp;
+        showMessage('connectMessage', status.message || 'Paired & connected!');
+        void refreshDevices();
+      } else if (status.phase === 'paired') {
+        stopQrPolling();
+        if (status.deviceIp) document.getElementById('connectIp').value = status.deviceIp;
+        showMessage('connectMessage', status.message || 'Paired! Click Connect.');
+      } else if (status.phase === 'error') {
+        stopQrPolling();
+        showMessage('connectMessage', status.message || 'QR pairing failed', true);
+      }
+    }
+
+    async function startQrPairingFlow() {
+      stopQrPolling();
+      const img = document.getElementById('qrCodeImg');
+      const loading = document.getElementById('qrLoadingText');
+      img.style.display = 'none';
+      loading.style.display = 'inline';
+      document.getElementById('qrStatusText').textContent = 'Generating QR code...';
+      try {
+        const status = await api.startQrPairing();
+        renderQrStatus(status);
+        if (status.phase === 'waiting' || status.phase === 'pairing') {
+          qrPollTimer = setInterval(async () => {
+            if (pairMode !== 'qr') {
+              stopQrPolling();
+              return;
+            }
+            const next = await api.getQrPairingStatus();
+            renderQrStatus(next);
+          }, 600);
+        }
+      } catch (e) {
+        loading.style.display = 'none';
+        document.getElementById('qrStatusText').textContent = 'Failed to generate QR code';
+        showMessage('connectMessage', 'QR pairing failed', true);
+      }
+    }
+
+    async function performConnect(ip, port, btn, messageElId) {
+      const cleanIp = (ip || '').trim();
+      const cleanPort = (port || '5555').trim();
+      if (!cleanIp) {
+        showMessage(messageElId, 'Enter an IP address (e.g., 192.168.1.100).', true);
+        return false;
+      }
+      if (!/^\d{1,5}$/.test(cleanPort) || Number.parseInt(cleanPort, 10) < 1 || Number.parseInt(cleanPort, 10) > 65535) {
+        showMessage(messageElId, 'Enter a valid port between 1 and 65535.', true);
+        return false;
+      }
       const originalContent = btn.innerHTML;
       btn.innerHTML = '<span class="loader"></span> Connecting...';
       btn.disabled = true;
       try {
-        const success = await api.adbConnect(ip, port);
-        if (success) {
-          showMessage('connectMessage', 'Connected');
-          refreshDevices();
-        } else {
-          showMessage('connectMessage', 'Failed', true);
+        const result = api.adbConnectDetailed
+          ? await api.adbConnectDetailed(cleanIp, cleanPort)
+          : { success: await api.adbConnect(cleanIp, cleanPort), ip: cleanIp, port: cleanPort };
+        if (result.success) {
+          lastConnection = (api.getLastConnection && await api.getLastConnection()) || { ip: cleanIp, port: cleanPort };
+          document.getElementById('connectIp').value = lastConnection.ip;
+          document.getElementById('connectPort').value = lastConnection.port;
+          manualConnectEditing = false;
+          showMessage(messageElId, `Connected to ${cleanIp}:${cleanPort}`);
+          await refreshDevices(`${cleanIp}:${cleanPort}`);
+          renderSavedConnectionUi();
+          return true;
         }
+        showMessage(messageElId, result.error || `Could not connect to ${cleanIp}:${cleanPort}. Check Wireless Debugging and port.`, true);
+        return false;
       } catch (e) {
-        showMessage('connectMessage', 'Error', true);
+        showMessage(messageElId, 'Connection error. Ensure ADB is available and phone is on the same Wi‑Fi.', true);
         console.error('Error connecting:', e);
+        return false;
       } finally {
-        btn.innerHTML = originalContent;
         btn.disabled = false;
+        btn.innerHTML = originalContent;
+        renderSavedConnectionUi();
       }
+    }
+
+    async function connectDevice() {
+      const ip = document.getElementById('connectIp').value;
+      const port = document.getElementById('connectPort').value || '5555';
+      const btn = document.getElementById('connectBtn');
+      await performConnect(ip, port, btn, 'connectMessage');
+    }
+
+    async function connectSavedDevice() {
+      if (!lastConnection) return;
+      const btn = document.getElementById('savedConnectBtn');
+      await performConnect(lastConnection.ip, lastConnection.port, btn, 'connectMessage');
+    }
+
+    async function quickConnectLastDevice() {
+      if (!lastConnection) return;
+      const btn = document.getElementById('homeQuickConnectBtn');
+      await performConnect(lastConnection.ip, lastConnection.port, btn, 'cameraMessage');
     }
 
     async function disconnectDevices() {
@@ -1177,6 +1693,14 @@
 
     async function initialize() {
       runtimeInfo = await api.getRuntimeInfo();
+      if (api.getLastConnection) {
+        lastConnection = await api.getLastConnection();
+        if (lastConnection) {
+          document.getElementById('connectIp').value = lastConnection.ip || '';
+          document.getElementById('connectPort').value = lastConnection.port || '';
+        }
+      }
+      renderSavedConnectionUi();
       if (runtimeInfo.output === 'obs') {
         document.getElementById('windowsOutputGuide').classList.add('visible');
         document.getElementById('qualitySelect').value = 'medium';
@@ -1196,7 +1720,11 @@
       const serial = document.getElementById('deviceSelect').value;
       if (serial) void detectCameras();
     });
-    ['resolutionSelect', 'fpsSelect', 'qualitySelect'].forEach(id => {
+    document.getElementById('resolutionSelect').addEventListener('change', () => {
+      updateFpsOpts(true);
+      scheduleLiveSwitch();
+    });
+    ['fpsSelect', 'qualitySelect'].forEach(id => {
       document.getElementById(id).addEventListener('change', scheduleLiveSwitch);
     });
     ['rotationSelect', 'mirrorSelect'].forEach(id => {

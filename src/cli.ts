@@ -94,7 +94,8 @@ function printCameras(args: string[]): void {
     return;
   }
   for (const [id, camera] of entries) {
-    console.log(`${id}\t${camera.facing}\t${camera.resolutions.join(", ")}\t${camera.fps.join(", ")} fps`);
+    const label = camera.label ? `${camera.facing} (${camera.label})` : camera.facing;
+    console.log(`${id}\t${label}\t${camera.resolutions.join(", ")}\t${camera.fps.join(", ")} fps`);
   }
 }
 

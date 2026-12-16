@@ -1,4 +1,6 @@
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { execFile, spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { randomBytes, randomInt } from "node:crypto";
+import { createSocket, type Socket } from "node:dgram";
 import { createConnection } from "node:net";
 import {
   closeSync,
@@ -10,9 +12,10 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, networkInterfaces } from "node:os";
 import { dirname, join, posix, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
+import QRCode from "qrcode";
 
 export const PREFERRED_RESOLUTIONS = ["1920x1080", "1280x720", "1920x1440", "2560x1440", "3840x2160"];
 export const WINDOWS_CAPTURE_TITLE = "PopDroidCam Camera";
@@ -55,6 +58,13 @@ export interface Camera {
   facing: string;
   fps: string[];
   resolutions: string[];
+  highSpeedFps?: Record<string, string[]>;
+  label?: string;
+  sensorSize?: string;
+  focalMm?: number;
+  eq35Mm?: number;
+  minFocus?: number;
+  logical?: string[];
 }
 
 export interface Config {
@@ -66,6 +76,21 @@ export interface StatePaths {
   pid: string;
   config: string;
   log: string;
+  lastConnection: string;
+}
+
+export interface LastConnection {
+  ip: string;
+  port: string;
+  model?: string;
+  updatedAt?: string;
+}
+
+export interface AdbConnectResult {
+  success: boolean;
+  ip: string;
+  port: string;
+  error?: string;
 }
 
 export interface DependencyStatus {
@@ -89,6 +114,7 @@ export interface StartStreamOptions {
   cameraId: string;
   resolution: string;
   fps: string;
+  highSpeed?: boolean;
   serial?: string;
   rotation?: Rotation;
   quality?: VideoQuality;
@@ -167,7 +193,57 @@ export function getStatePaths(
     pid: paths.join(directory, "pid"),
     config: paths.join(directory, "config"),
     log: paths.join(directory, "scrcpy.log"),
+    lastConnection: paths.join(directory, "last-connection.json"),
   };
+}
+
+function isValidPort(port: string): boolean {
+  if (!/^\d{1,5}$/.test(port)) return false;
+  const num = Number.parseInt(port, 10);
+  return num >= 1 && num <= 65535;
+}
+
+export function getLastConnection(statePaths: StatePaths = getStatePaths()): LastConnection | null {
+  try {
+    if (!existsSync(statePaths.lastConnection)) return null;
+    const raw = JSON.parse(readFileSync(statePaths.lastConnection, "utf-8")) as Partial<LastConnection>;
+    const ip = typeof raw.ip === "string" ? raw.ip.trim() : "";
+    const port = typeof raw.port === "string" ? raw.port.trim() : "";
+    if (!ip || !isValidPort(port)) return null;
+    return {
+      ip,
+      port,
+      ...(typeof raw.model === "string" && raw.model.trim() ? { model: raw.model.trim() } : {}),
+      ...(typeof raw.updatedAt === "string" && raw.updatedAt.trim() ? { updatedAt: raw.updatedAt.trim() } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveLastConnection(connection: LastConnection, statePaths: StatePaths = getStatePaths()): void {
+  const ip = connection.ip.trim();
+  const port = connection.port.trim();
+  if (!ip || !isValidPort(port)) return;
+  try {
+    mkdirSync(statePaths.directory, { recursive: true });
+    const existing = getLastConnection(statePaths);
+    const model = connection.model?.trim()
+      || (existing && existing.ip === ip && existing.port === port ? existing.model : undefined);
+    const payload: LastConnection = {
+      ip,
+      port,
+      ...(model ? { model } : {}),
+      updatedAt: connection.updatedAt || new Date().toISOString(),
+    };
+    writeFileSync(statePaths.lastConnection, JSON.stringify(payload, null, 2), "utf-8");
+  } catch {
+    // Ignore persistence errors
+  }
+}
+
+export function clearLastConnection(statePaths: StatePaths = getStatePaths()): void {
+  removeFile(statePaths.lastConnection);
 }
 
 export function resolveExecutable(
@@ -219,6 +295,7 @@ export function isStartStreamOptions(value: unknown): value is StartStreamOption
   if (!("cameraId" in value) || typeof value.cameraId !== "string") return false;
   if (!("resolution" in value) || typeof value.resolution !== "string") return false;
   if (!("fps" in value) || typeof value.fps !== "string") return false;
+  if ("highSpeed" in value && value.highSpeed !== undefined && typeof value.highSpeed !== "boolean") return false;
   if ("serial" in value && value.serial !== undefined && typeof value.serial !== "string") return false;
   if ("rotation" in value && value.rotation !== undefined && (typeof value.rotation !== "string" || !rotations.has(value.rotation))) return false;
   if ("quality" in value && value.quality !== undefined && (typeof value.quality !== "string" || !qualities.has(value.quality))) return false;
@@ -320,11 +397,13 @@ export function isRunning(): number | null {
     process.kill(pid, 0);
   } catch {
     removeFile(paths.pid);
+    if (!streamStarting) stopFxProcess();
     return null;
   }
 
   if (!isScrcpyCommandLine(readProcessCommandLine(pid))) {
     removeFile(paths.pid);
+    if (!streamStarting) stopFxProcess();
     return null;
   }
   return pid;
@@ -431,7 +510,7 @@ export function getDevices(): Device[] {
     });
     if (result.error || result.status !== 0) return [];
 
-    return parseAdbDevices(result.stdout).map((device) => {
+    const devices = parseAdbDevices(result.stdout).map((device) => {
       const batteryInfo = device.state === "device" ? getBatteryInfo(device.serial) : null;
       return {
         ...device,
@@ -439,6 +518,21 @@ export function getDevices(): Device[] {
         charging: batteryInfo?.charging,
       };
     });
+
+    const wifiDevice = devices.find((d) => d.type === "WiFi" && d.state === "device");
+    if (wifiDevice) {
+      const lastColon = wifiDevice.serial.lastIndexOf(":");
+      if (lastColon > 0) {
+        const ip = wifiDevice.serial.slice(0, lastColon);
+        const port = wifiDevice.serial.slice(lastColon + 1);
+        const existing = getLastConnection();
+        if (!existing || (existing.ip === ip && existing.port === port && wifiDevice.model && existing.model !== wifiDevice.model)) {
+          saveLastConnection({ ip, port, model: wifiDevice.model });
+        }
+      }
+    }
+
+    return devices;
   } catch {
     return [];
   }
@@ -451,8 +545,9 @@ export function parseAdbDevices(output: string): Device[] {
 
       const parts = line.trim().split(/\s+/);
       const serial = parts[0];
-      const state = parts[1];
-      if (!serial || !state) continue;
+      const rawState = parts[1];
+      if (!serial || !rawState) continue;
+      const state = rawState === "no" && parts[2]?.startsWith("permissions") ? "no permissions" : rawState;
 
       const modelMatch = line.match(/model:(\S+)/);
       const model = modelMatch ? modelMatch[1].replace(/_/g, " ") : undefined;
@@ -466,12 +561,45 @@ export function parseAdbDevices(output: string): Device[] {
   return devices;
 }
 
+function formatCameraLensLabel(cam: Camera): string | undefined {
+  if (cam.logical && cam.logical.length > 0) {
+    const base = `Multi [${cam.logical.join(",")}]`;
+    return cam.eq35Mm !== undefined ? `${base} (${cam.eq35Mm}mm)` : base;
+  }
+  if (cam.minFocus !== undefined && cam.minFocus >= 25) {
+    return cam.eq35Mm !== undefined ? `Macro (${cam.eq35Mm}mm)` : "Macro";
+  }
+  if (cam.eq35Mm !== undefined) {
+    const [w, h] = (cam.sensorSize ?? "").split("x").map(Number);
+    const mp = w > 0 && h > 0 ? (w * h) / 1_000_000 : undefined;
+    let role = "Main";
+    if (cam.eq35Mm <= 20) role = "Ultrawide";
+    else if (cam.eq35Mm >= 45) role = "Telephoto";
+    else if (mp !== undefined && mp <= 2.5) role = "Aux";
+    return `${role} (${cam.eq35Mm}mm)`;
+  }
+  if (cam.focalMm !== undefined) {
+    return `${cam.focalMm}mm`;
+  }
+  return undefined;
+}
+
+function getCameraCloneSignature(cam: Camera): string | null {
+  if (!cam.sensorSize || cam.focalMm === undefined) return null;
+  return `${cam.facing}|${cam.sensorSize}|${cam.focalMm}|${cam.minFocus ?? ""}`;
+}
+
 export function getCameraSizes(serial?: string): Record<string, Camera> {
   try {
     const args = ["--video-source=camera", "--list-camera-sizes"];
     if (serial) args.push(`--serial=${serial}`);
 
-    const result = spawnSync(resolveExecutable("scrcpy"), args, { timeout: 15000, encoding: "utf-8", windowsHide: true });
+    const result = spawnSync(resolveExecutable("scrcpy"), args, {
+      timeout: 15000,
+      encoding: "utf-8",
+      windowsHide: true,
+      env: getScrcpySpawnEnv(),
+    });
     return parseCameraSizes(result.stdout + result.stderr);
   } catch {
     return {};
@@ -480,39 +608,153 @@ export function getCameraSizes(serial?: string): Record<string, Camera> {
 
 export function parseCameraSizes(output: string): Record<string, Camera> {
   const cameras: Record<string, Camera> = {};
+  const seenSignatures = new Set<string>();
   let currentId: string | null = null;
+  let inHighSpeed = false;
 
   for (const line of output.split(/\r?\n/)) {
-    const headerMatch = line.match(/--camera-id=(\d+)\s+\((\w+),\s*\d+x\d+,\s*fps=[{\[]([^}\]]+)[}\]]/);
+    const headerMatch = line.match(/--camera-id=([^\s]+)\s+\((\w+),\s*(\d+x\d+),\s*fps=[{\[]([^}\]]+)[}\]]([^)]*)\)/);
     if (headerMatch) {
-      currentId = headerMatch[1];
-      cameras[currentId] = {
-        facing: headerMatch[2],
-        fps: headerMatch[3].split(",").map((fps) => fps.trim()),
-        resolutions: [],
-      };
+      const id = headerMatch[1];
+      const facing = headerMatch[2];
+      const sensorSize = headerMatch[3];
+      const fps = headerMatch[4].split(",").map((item) => item.trim());
+      const extra = headerMatch[5] ?? "";
+      inHighSpeed = false;
+
+      const cam: Camera = { facing, fps, resolutions: [] };
+      const focalMatch = extra.match(/focal=(\d+(?:\.\d+)?)mm/);
+      const eq35Match = extra.match(/eq35=(\d+)mm/);
+      const minFocusMatch = extra.match(/min-focus=(\d+(?:\.\d+)?)/);
+      const logicalMatch = extra.match(/logical=\[([^\]]*)\]/);
+
+      const hasExtendedMeta = Boolean(focalMatch || eq35Match || minFocusMatch || logicalMatch);
+      if (hasExtendedMeta) {
+        cam.sensorSize = sensorSize;
+        if (focalMatch) cam.focalMm = Number.parseFloat(focalMatch[1]);
+        if (eq35Match) cam.eq35Mm = Number.parseInt(eq35Match[1], 10);
+        if (minFocusMatch) cam.minFocus = Number.parseFloat(minFocusMatch[1]);
+        if (logicalMatch) {
+          const phys = logicalMatch[1].split(",").map((s) => s.trim()).filter(Boolean);
+          if (phys.length > 0) cam.logical = phys;
+        }
+        const label = formatCameraLensLabel(cam);
+        if (label) cam.label = label;
+      }
+
+      // Filter vendor HAL clone aliases (e.g. Xiaomi IDs 100/101 mirroring 0/1).
+      const numericId = /^\d+$/.test(id) ? Number.parseInt(id, 10) : -1;
+      const sig = !cam.logical ? getCameraCloneSignature(cam) : null;
+      if (numericId >= 100 && sig && seenSignatures.has(sig)) {
+        currentId = null;
+        continue;
+      }
+      if (sig) seenSignatures.add(sig);
+
+      currentId = id;
+      cameras[currentId] = cam;
       continue;
     }
 
     if (!currentId) continue;
+    if (/High speed capture/i.test(line)) {
+      inHighSpeed = true;
+      continue;
+    }
+
+    const hsMatch = line.match(/^\s+-\s*(\d+x\d+)\s+\(fps=[{\[]([^}\]]+)[}\]]\)/);
+    if (hsMatch && inHighSpeed) {
+      const res = hsMatch[1];
+      const hsFps = hsMatch[2].split(",").map((item) => item.trim()).filter(Boolean);
+      const cam = cameras[currentId];
+      if (!cam.resolutions.includes(res)) cam.resolutions.push(res);
+      if (!cam.highSpeedFps) cam.highSpeedFps = {};
+      cam.highSpeedFps[res] = hsFps;
+      continue;
+    }
+
     const resolutionMatch = line.match(/^\s+-\s*(\d+x\d+)/);
-    if (resolutionMatch) cameras[currentId].resolutions.push(resolutionMatch[1]);
+    if (resolutionMatch && !cameras[currentId].resolutions.includes(resolutionMatch[1])) {
+      cameras[currentId].resolutions.push(resolutionMatch[1]);
+    }
+  }
+  for (const [id, cam] of Object.entries(cameras)) {
+    if (cam.resolutions.length === 0) delete cameras[id];
   }
   return cameras;
 }
 
-export function adbConnect(ip: string, port: string): boolean {
-  if (!ip.trim() || !/^\d{1,5}$/.test(port)) return false;
+export function adbConnectDetailed(ip: string, port: string): AdbConnectResult {
+  const cleanIp = ip.trim();
+  const cleanPort = (port || "5555").trim();
+  if (!cleanIp || /\s/.test(cleanIp)) {
+    return { success: false, ip: cleanIp, port: cleanPort, error: "Enter a valid IP address (e.g., 192.168.1.100)." };
+  }
+  if (!isValidPort(cleanPort)) {
+    return { success: false, ip: cleanIp, port: cleanPort, error: "Enter a valid port between 1 and 65535." };
+  }
   try {
-    const result = spawnSync(resolveExecutable("adb"), ["connect", `${ip}:${port}`], {
+    const result = spawnSync(resolveExecutable("adb"), ["connect", `${cleanIp}:${cleanPort}`], {
       timeout: 10000,
       encoding: "utf-8",
       windowsHide: true,
     });
-    return `${result.stdout}${result.stderr}`.toLowerCase().includes("connected");
-  } catch {
-    return false;
+    const combined = `${result.stdout ?? ""}${result.stderr ?? ""}`.trim();
+    const lower = combined.toLowerCase();
+    if (lower.includes("connected")) {
+      saveLastConnection({ ip: cleanIp, port: cleanPort });
+      return { success: true, ip: cleanIp, port: cleanPort };
+    }
+    if (lower.includes("failed to authenticate")) {
+      return {
+        success: false,
+        ip: cleanIp,
+        port: cleanPort,
+        error: "Authentication failed. Approve the Wireless Debugging prompt on your phone.",
+      };
+    }
+    if (lower.includes("connection refused")) {
+      return {
+        success: false,
+        ip: cleanIp,
+        port: cleanPort,
+        error: `Connection refused at ${cleanIp}:${cleanPort}. Ensure Wireless Debugging is enabled (port may have changed).`,
+      };
+    }
+    if (result.error && (result.error as NodeJS.ErrnoException).code === "ETIMEDOUT") {
+      return {
+        success: false,
+        ip: cleanIp,
+        port: cleanPort,
+        error: `Timed out connecting to ${cleanIp}:${cleanPort}. Ensure phone and PC are on the same Wi-Fi network.`,
+      };
+    }
+    if (result.error && (result.error as NodeJS.ErrnoException).code === "ENOENT") {
+      return {
+        success: false,
+        ip: cleanIp,
+        port: cleanPort,
+        error: "ADB executable not found. Install Android Platform Tools.",
+      };
+    }
+    return {
+      success: false,
+      ip: cleanIp,
+      port: cleanPort,
+      error: combined || `Could not connect to ${cleanIp}:${cleanPort}. Check IP, port, and Wireless Debugging.`,
+    };
+  } catch (err) {
+    return {
+      success: false,
+      ip: cleanIp,
+      port: cleanPort,
+      error: err instanceof Error ? err.message : `Could not connect to ${cleanIp}:${cleanPort}.`,
+    };
   }
+}
+
+export function adbConnect(ip: string, port: string): boolean {
+  return adbConnectDetailed(ip, port).success;
 }
 
 export function adbPair(ip: string, port: string, code: string): boolean {
@@ -539,30 +781,684 @@ export function adbKillServer(): void {
 }
 
 export interface WirelessAdbEndpoint {
+  instance?: string;
   ip: string;
   port: string;
 }
 
-/** Parses `avahi-browse -trp _adb-tls-connect._tcp` output for resolved IPv4 endpoints. */
-export function parseMdnsAdbConnectServices(output: string): WirelessAdbEndpoint[] {
+export type QrPairingPhase = "idle" | "waiting" | "pairing" | "paired" | "connected" | "error" | "cancelled";
+
+export interface QrPairingStatus {
+  sessionId: string | null;
+  phase: QrPairingPhase;
+  qrDataUrl?: string;
+  payload?: string;
+  message: string;
+  deviceIp?: string;
+  connectedSerial?: string;
+}
+
+function parseAvahiResolvedLines(output: string): WirelessAdbEndpoint[] {
   const seen = new Set<string>();
   const endpoints: WirelessAdbEndpoint[] = [];
   for (const line of output.split(/\r?\n/)) {
     if (!line.startsWith("=;")) continue;
     const parts = line.split(";");
     const protocol = parts[2]?.trim();
+    const instance = parts[3]?.trim() || undefined;
     const ip = parts[7]?.trim();
     const port = parts[8]?.trim();
     if (protocol !== "IPv4" || !ip || !port || !/^\d{1,5}$/.test(port)) continue;
     const key = `${ip}:${port}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    endpoints.push({ ip, port });
+    endpoints.push(instance ? { instance, ip, port } : { ip, port });
   }
   return endpoints;
 }
 
+/** Parses `avahi-browse -trp _adb-tls-connect._tcp` output for resolved IPv4 endpoints. */
+export function parseMdnsAdbConnectServices(output: string): WirelessAdbEndpoint[] {
+  return parseAvahiResolvedLines(output).map(({ ip, port }) => ({ ip, port }));
+}
+
+/** Parses `avahi-browse` resolved lines for `_adb-tls-pairing._tcp` endpoints. */
+export function parseMdnsAdbPairingServices(output: string): WirelessAdbEndpoint[] {
+  return parseAvahiResolvedLines(output);
+}
+
+/** Parses `adb mdns services` output for matching service type endpoints. */
+export function parseAdbMdnsServicesOutput(output: string, serviceType: string): WirelessAdbEndpoint[] {
+  const seen = new Set<string>();
+  const endpoints: WirelessAdbEndpoint[] = [];
+  for (const line of output.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    const match = trimmed.match(/^([^\t\s]+)\s+([^\t\s]+)\s+(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})$/);
+    if (!match) continue;
+    const [, instance, type, ip, port] = match;
+    if (!type.includes(serviceType)) continue;
+    const key = `${ip}:${port}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    endpoints.push({ instance, ip, port });
+  }
+  return endpoints;
+}
+
+function readDnsName(buf: Buffer, startOffset: number): { name: string; nextOffset: number } | null {
+  const labels: string[] = [];
+  let offset = startOffset;
+  let jumped = false;
+  let endOffset = startOffset;
+  let guard = 0;
+
+  while (offset < buf.length && guard++ < 64) {
+    const len = buf[offset];
+    if (len === 0) {
+      if (!jumped) endOffset = offset + 1;
+      return { name: labels.join("."), nextOffset: endOffset };
+    }
+    if ((len & 0xc0) === 0xc0) {
+      if (offset + 1 >= buf.length) return null;
+      const ptr = ((len & 0x3f) << 8) | buf[offset + 1];
+      if (!jumped) endOffset = offset + 2;
+      jumped = true;
+      offset = ptr;
+      continue;
+    }
+    if (offset + 1 + len > buf.length) return null;
+    labels.push(buf.subarray(offset + 1, offset + 1 + len).toString("utf-8"));
+    offset += 1 + len;
+    if (!jumped) endOffset = offset;
+  }
+  return null;
+}
+
+function getLocalIpv4Addresses(): string[] {
+  const addrs: string[] = [];
+  const ifaces = networkInterfaces();
+  for (const list of Object.values(ifaces)) {
+    for (const info of list ?? []) {
+      if (info.family === "IPv4" && !info.internal && info.address) {
+        addrs.push(info.address);
+      }
+    }
+  }
+  return addrs;
+}
+
+export function parseMdnsServicePacketDetails(
+  packet: Buffer,
+  fallbackIp: string,
+  serviceFragment: string,
+): { endpoints: WirelessAdbEndpoint[]; ptrTargets: string[] } {
+  if (packet.length < 12) return { endpoints: [], ptrTargets: [] };
+  const qdCount = packet.readUInt16BE(4);
+  const anCount = packet.readUInt16BE(6);
+  const nsCount = packet.readUInt16BE(8);
+  const arCount = packet.readUInt16BE(10);
+  let offset = 12;
+
+  for (let i = 0; i < qdCount; i += 1) {
+    const q = readDnsName(packet, offset);
+    if (!q || q.nextOffset + 4 > packet.length) return { endpoints: [], ptrTargets: [] };
+    offset = q.nextOffset + 4;
+  }
+
+  const srvs: Array<{ instance: string; target: string; port: string }> = [];
+  const ptrTargets: string[] = [];
+  const ipv4ByHost = new Map<string, string>();
+  const totalRRs = anCount + nsCount + arCount;
+
+  for (let i = 0; i < totalRRs; i += 1) {
+    const nameRes = readDnsName(packet, offset);
+    if (!nameRes || nameRes.nextOffset + 10 > packet.length) break;
+    const type = packet.readUInt16BE(nameRes.nextOffset);
+    const rdLength = packet.readUInt16BE(nameRes.nextOffset + 8);
+    const rdataStart = nameRes.nextOffset + 10;
+    const rdataEnd = rdataStart + rdLength;
+    if (rdataEnd > packet.length) break;
+
+    if (type === 12) {
+      // PTR record: target service instance name
+      const ptrRes = readDnsName(packet, rdataStart);
+      if (ptrRes && (nameRes.name.includes(serviceFragment) || ptrRes.name.includes(serviceFragment))) {
+        ptrTargets.push(ptrRes.name);
+      }
+    } else if (type === 33 && rdLength >= 6) {
+      // SRV record: priority(2), weight(2), port(2), target(name)
+      const port = packet.readUInt16BE(rdataStart + 4);
+      const targetRes = readDnsName(packet, rdataStart + 6);
+      if (port > 0 && targetRes && nameRes.name.includes(serviceFragment)) {
+        const instance = nameRes.name.split(`.${serviceFragment}`)[0];
+        srvs.push({ instance, target: targetRes.name, port: String(port) });
+      }
+    } else if (type === 1 && rdLength === 4) {
+      // A record: IPv4
+      const ip = `${packet[rdataStart]}.${packet[rdataStart + 1]}.${packet[rdataStart + 2]}.${packet[rdataStart + 3]}`;
+      ipv4ByHost.set(nameRes.name, ip);
+    }
+
+    offset = rdataEnd;
+  }
+
+  return {
+    endpoints: srvs.map((srv) => ({
+      instance: srv.instance,
+      ip: ipv4ByHost.get(srv.target) ?? fallbackIp,
+      port: srv.port,
+    })),
+    ptrTargets,
+  };
+}
+
+/** Extracts `_adb-tls-pairing` SRV+A endpoints from a raw mDNS DNS-SD packet. */
+export function parseMdnsPairingPacket(packet: Buffer, fallbackIp: string): WirelessAdbEndpoint[] {
+  return parseMdnsServicePacketDetails(packet, fallbackIp, "_adb-tls-pairing").endpoints;
+}
+
+function buildMdnsQuery(serviceName: string, qtype = 12, unicastResponse = false): Buffer {
+  const header = Buffer.alloc(12);
+  header.writeUInt16BE(1, 4); // QDCOUNT = 1
+  const parts = serviceName.replace(/\.$/, "").split(".");
+  const qnameParts: Buffer[] = [];
+  for (const part of parts) {
+    const buf = Buffer.from(part, "utf-8");
+    qnameParts.push(Buffer.from([buf.length]), buf);
+  }
+  qnameParts.push(Buffer.from([0]));
+  const tail = Buffer.alloc(4);
+  tail.writeUInt16BE(qtype, 0); // 12=PTR, 33=SRV
+  tail.writeUInt16BE(unicastResponse ? 0x8001 : 1, 2); // QCLASS IN (+QU bit when requested)
+  return Buffer.concat([header, ...qnameParts, tail]);
+}
+
+function sendMdnsQueries(socket: Socket, queries: Buffer[], localIps: string[]): void {
+  if (localIps.length === 0) {
+    for (const q of queries) {
+      try {
+        socket.send(q, 0, q.length, 5353, "224.0.0.251");
+      } catch {
+        // Ignore send errors.
+      }
+    }
+    return;
+  }
+  for (const ip of localIps) {
+    try {
+      socket.setMulticastInterface(ip);
+    } catch {
+      // Ignore interface selection failure and still attempt send.
+    }
+    for (const q of queries) {
+      try {
+        socket.send(q, 0, q.length, 5353, "224.0.0.251");
+      } catch {
+        // Ignore send errors.
+      }
+    }
+  }
+}
+
+export function generateQrPairingCredentials(): { serviceName: string; password: string; payload: string } {
+  const serviceName = `popdroidcam-${randomBytes(4).toString("hex")}`;
+  const password = String(randomInt(100000, 1000000));
+  const payload = `WIFI:T:ADB;S:${serviceName};P:${password};;`;
+  return { serviceName, password, payload };
+}
+
+function adbPairAsync(ip: string, port: string, code: string): Promise<boolean> {
+  if (!ip.trim() || !/^\d{1,5}$/.test(port) || !/^\d{6}$/.test(code)) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    execFile(resolveExecutable("adb"), ["pair", `${ip}:${port}`, code], { timeout: 12000, encoding: "utf-8", windowsHide: true }, (err, stdout, stderr) => {
+      const output = `${stdout ?? ""}${stderr ?? ""}`.toLowerCase();
+      resolve(output.includes("success") || output.includes("paired") || (!err && output.length > 0 && !output.includes("failed")));
+    });
+  });
+}
+
+function adbConnectAsync(ip: string, port: string): Promise<boolean> {
+  const cleanIp = ip.trim();
+  const cleanPort = port.trim();
+  if (!cleanIp || !isValidPort(cleanPort)) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    execFile(resolveExecutable("adb"), ["connect", `${cleanIp}:${cleanPort}`], { timeout: 5000, encoding: "utf-8", windowsHide: true }, (_err, stdout, stderr) => {
+      const output = `${stdout ?? ""}${stderr ?? ""}`.toLowerCase();
+      const connected = output.includes("connected");
+      if (connected) {
+        saveLastConnection({ ip: cleanIp, port: cleanPort });
+      }
+      resolve(connected);
+    });
+  });
+}
+
+async function queryMdnsServiceAsync(serviceType: string, serviceFragment: string, timeoutMs = 1200): Promise<WirelessAdbEndpoint[]> {
+  const results = new Map<string, WirelessAdbEndpoint>();
+  const localIps = getLocalIpv4Addresses();
+
+  await new Promise<void>((resolve) => {
+    let finished = false;
+    const sock = createSocket({ type: "udp4" });
+    const done = () => {
+      if (finished) return;
+      finished = true;
+      try {
+        sock.close();
+      } catch {
+        // Ignore close errors.
+      }
+      resolve();
+    };
+    const timer = setTimeout(done, timeoutMs);
+    const ptrQu = buildMdnsQuery(`${serviceType}.local`, 12, true);
+    const ptrQm = buildMdnsQuery(`${serviceType}.local`, 12, false);
+
+    sock.on("message", (msg, rinfo) => {
+      const { endpoints, ptrTargets } = parseMdnsServicePacketDetails(msg, rinfo.address, serviceFragment);
+      for (const ep of endpoints) {
+        results.set(`${ep.ip}:${ep.port}`, ep);
+      }
+      if (endpoints.length > 0) {
+        clearTimeout(timer);
+        done();
+        return;
+      }
+      for (const target of ptrTargets) {
+        sendMdnsQueries(sock, [buildMdnsQuery(target, 33, true)], localIps);
+      }
+    });
+    sock.on("error", () => {
+      clearTimeout(timer);
+      done();
+    });
+    sock.bind(0, () => {
+      sendMdnsQueries(sock, [ptrQu, ptrQm], localIps);
+    });
+  });
+
+  if (results.size === 0) {
+    try {
+      const browse = spawnSync("avahi-browse", ["-trp", serviceType], {
+        timeout: 1500,
+        encoding: "utf-8",
+        windowsHide: true,
+      });
+      for (const ep of parseAvahiResolvedLines(browse.stdout ?? "")) {
+        results.set(`${ep.ip}:${ep.port}`, ep);
+      }
+    } catch {
+      // Ignore missing avahi-browse.
+    }
+  }
+
+  try {
+    const mdnsOut = spawnSync(resolveExecutable("adb"), ["mdns", "services"], {
+      timeout: 1500,
+      encoding: "utf-8",
+      windowsHide: true,
+    });
+    for (const ep of parseAdbMdnsServicesOutput(mdnsOut.stdout ?? "", serviceType)) {
+      results.set(`${ep.ip}:${ep.port}`, ep);
+    }
+  } catch {
+    // Ignore adb mdns errors.
+  }
+
+  return [...results.values()];
+}
+
+interface ActiveQrSession {
+  sessionId: string;
+  serviceName: string;
+  password: string;
+  status: QrPairingStatus;
+  tried: Set<string>;
+  queriedSrv: Set<string>;
+  pairingInFlight: boolean;
+  avahiChild: ChildProcess | null;
+  udpSocket: Socket | null;
+  ephemeralSocket: Socket | null;
+  pollTimer: ReturnType<typeof setInterval> | null;
+  timeoutTimer: ReturnType<typeof setTimeout> | null;
+}
+
+let activeQrSession: ActiveQrSession | null = null;
+
+function cleanupQrSessionResources(session: ActiveQrSession): void {
+  if (session.pollTimer) {
+    clearInterval(session.pollTimer);
+    session.pollTimer = null;
+  }
+  if (session.timeoutTimer) {
+    clearTimeout(session.timeoutTimer);
+    session.timeoutTimer = null;
+  }
+  if (session.avahiChild) {
+    try {
+      session.avahiChild.kill("SIGTERM");
+    } catch {
+      // Ignore exit races.
+    }
+    session.avahiChild = null;
+  }
+  for (const sock of [session.udpSocket, session.ephemeralSocket]) {
+    if (sock) {
+      try {
+        sock.close();
+      } catch {
+        // Ignore already closed socket.
+      }
+    }
+  }
+  session.udpSocket = null;
+  session.ephemeralSocket = null;
+}
+
+async function connectPairedDeviceIpAsync(ip: string): Promise<string | null> {
+  try {
+    const candidates = await queryMdnsServiceAsync("_adb-tls-connect._tcp", "_adb-tls-connect", 1200);
+    const matching = candidates.filter((c) => c.ip === ip);
+    for (const ep of matching.length > 0 ? matching : candidates) {
+      if (await adbConnectAsync(ep.ip, ep.port)) {
+        return `${ep.ip}:${ep.port}`;
+      }
+    }
+  } catch {
+    // Ignore connect probe errors.
+  }
+  return null;
+}
+
+async function handleQrEndpointCandidates(session: ActiveQrSession, endpoints: WirelessAdbEndpoint[]): Promise<void> {
+  if (activeQrSession !== session || session.pairingInFlight) return;
+  if (session.status.phase !== "waiting") return;
+
+  const sorted = [...endpoints].sort((a, b) => {
+    const aMatch = a.instance?.includes(session.serviceName) ? 0 : 1;
+    const bMatch = b.instance?.includes(session.serviceName) ? 0 : 1;
+    return aMatch - bMatch;
+  });
+
+  for (const ep of sorted) {
+    if (activeQrSession !== session) return;
+    const key = `${ep.ip}:${ep.port}`;
+    if (session.tried.has(key)) continue;
+    session.tried.add(key);
+
+    session.pairingInFlight = true;
+    session.status = {
+      ...session.status,
+      phase: "pairing",
+      deviceIp: ep.ip,
+      message: `Pairing with ${ep.ip}:${ep.port}...`,
+    };
+
+    const paired = await adbPairAsync(ep.ip, ep.port, session.password);
+    session.pairingInFlight = false;
+    if (activeQrSession !== session) return;
+
+    if (paired) {
+      cleanupQrSessionResources(session);
+      session.status = {
+        ...session.status,
+        phase: "paired",
+        deviceIp: ep.ip,
+        message: `Paired with ${ep.ip}! Connecting wirelessly...`,
+      };
+
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        if (activeQrSession !== session) return;
+        const serial = await connectPairedDeviceIpAsync(ep.ip);
+        if (serial) {
+          session.status = {
+            ...session.status,
+            phase: "connected",
+            deviceIp: ep.ip,
+            connectedSerial: serial,
+            message: `Paired & connected (${serial})`,
+          };
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 600));
+      }
+
+      session.status = {
+        ...session.status,
+        phase: "paired",
+        deviceIp: ep.ip,
+        message: `Paired with ${ep.ip}! Click Connect if not auto-connected.`,
+      };
+      return;
+    }
+
+    session.status = {
+      ...session.status,
+      phase: "waiting",
+      message: "Scan with Phone → Developer options → Wireless debugging → Pair device with QR code",
+    };
+  }
+}
+
+export async function startQrPairing(): Promise<QrPairingStatus> {
+  cancelQrPairing();
+
+  const { serviceName, password, payload } = generateQrPairingCredentials();
+  const qrDataUrl = await QRCode.toDataURL(payload, {
+    width: 220,
+    margin: 2,
+    color: { dark: "#09090b", light: "#ffffff" },
+  });
+
+  const sessionId = randomBytes(6).toString("hex");
+  const session: ActiveQrSession = {
+    sessionId,
+    serviceName,
+    password,
+    status: {
+      sessionId,
+      phase: "waiting",
+      qrDataUrl,
+      payload,
+      message: "Scan with Phone → Developer options → Wireless debugging → Pair device with QR code",
+    },
+    tried: new Set<string>(),
+    queriedSrv: new Set<string>(),
+    pairingInFlight: false,
+    avahiChild: null,
+    udpSocket: null,
+    ephemeralSocket: null,
+    pollTimer: null,
+    timeoutTimer: null,
+  };
+  activeQrSession = session;
+
+  const localIps = getLocalIpv4Addresses();
+  const ptrQu = buildMdnsQuery("_adb-tls-pairing._tcp.local", 12, true);
+  const ptrQm = buildMdnsQuery("_adb-tls-pairing._tcp.local", 12, false);
+  const srvName = `${serviceName}._adb-tls-pairing._tcp.local`;
+  const srvQu = buildMdnsQuery(srvName, 33, true);
+  const srvQm = buildMdnsQuery(srvName, 33, false);
+
+  const sendAllPairingQueries = () => {
+    if (activeQrSession !== session || session.status.phase !== "waiting") return;
+    if (session.ephemeralSocket) {
+      sendMdnsQueries(session.ephemeralSocket, [ptrQu, srvQu, ptrQm, srvQm], localIps);
+    } else if (session.udpSocket) {
+      sendMdnsQueries(session.udpSocket, [ptrQm, srvQm], localIps);
+    }
+  };
+
+  const handlePacket = (msg: Buffer, fallbackIp: string) => {
+    const { endpoints, ptrTargets } = parseMdnsServicePacketDetails(msg, fallbackIp, "_adb-tls-pairing");
+    if (endpoints.length > 0) {
+      void handleQrEndpointCandidates(session, endpoints);
+    }
+    for (const target of ptrTargets) {
+      if (!session.queriedSrv.has(target)) {
+        session.queriedSrv.add(target);
+        const targetSock = session.ephemeralSocket ?? session.udpSocket;
+        if (targetSock) {
+          sendMdnsQueries(targetSock, [buildMdnsQuery(target, 33, true), buildMdnsQuery(target, 33, false)], localIps);
+        }
+      }
+    }
+  };
+
+  // 1. Ephemeral UDP mDNS socket (receives unicast RFC 6762 replies directly without Avahi stealing port 5353).
+  try {
+    const eph = createSocket({ type: "udp4" });
+    session.ephemeralSocket = eph;
+    eph.on("message", (msg, rinfo) => handlePacket(msg, rinfo.address));
+    eph.on("error", () => {
+      if (session.ephemeralSocket === eph) session.ephemeralSocket = null;
+    });
+    eph.bind(0, () => {
+      sendAllPairingQueries();
+    });
+  } catch {
+    // Ignore ephemeral socket failure.
+  }
+
+  // 2. Multicast listener on 5353 across all IPv4 interfaces (catches unsolicited multicast announcements).
+  try {
+    const socket = createSocket({ type: "udp4", reuseAddr: true });
+    session.udpSocket = socket;
+    socket.on("message", (msg, rinfo) => handlePacket(msg, rinfo.address));
+    socket.on("error", () => {
+      // Ignore UDP multicast errors when port 5353 is unavailable.
+    });
+    socket.bind(5353, () => {
+      if (localIps.length === 0) {
+        try {
+          socket.addMembership("224.0.0.251");
+        } catch {
+          // Ignore multicast join errors.
+        }
+      } else {
+        for (const ip of localIps) {
+          try {
+            socket.addMembership("224.0.0.251", ip);
+          } catch {
+            // Ignore per-interface join errors.
+          }
+        }
+      }
+      sendAllPairingQueries();
+    });
+  } catch {
+    // Ignore UDP 5353 bind errors.
+  }
+
+  // 3. Live avahi-browse listener (Linux). Even if Avahi's resolver times out, `+;` triggers direct SRV query!
+  try {
+    const child = spawn("avahi-browse", ["-rp", "_adb-tls-pairing._tcp"], {
+      stdio: ["ignore", "pipe", "ignore"],
+      windowsHide: true,
+    });
+    session.avahiChild = child;
+    let buf = "";
+    child.stdout?.on("data", (chunk: Buffer) => {
+      buf += chunk.toString("utf-8");
+      const lines = buf.split(/\r?\n/);
+      buf = lines.pop() ?? "";
+      const chunkText = lines.join("\n");
+      const eps = parseMdnsAdbPairingServices(chunkText);
+      if (eps.length > 0) void handleQrEndpointCandidates(session, eps);
+
+      for (const line of lines) {
+        if (!line.startsWith("+;")) continue;
+        const instance = line.split(";")[3]?.trim();
+        if (instance) {
+          const target = `${instance}._adb-tls-pairing._tcp.local`;
+          const targetSock = session.ephemeralSocket ?? session.udpSocket;
+          if (targetSock) {
+            sendMdnsQueries(targetSock, [buildMdnsQuery(target, 33, true), buildMdnsQuery(target, 33, false)], localIps);
+          }
+        }
+      }
+    });
+    child.on("error", () => {
+      if (session.avahiChild === child) session.avahiChild = null;
+    });
+  } catch {
+    // Fallback listeners above handle environments without avahi-browse.
+  }
+
+  // 4. Periodic non-blocking query + `adb mdns services` fallback.
+  session.pollTimer = setInterval(() => {
+    if (activeQrSession !== session || session.status.phase !== "waiting") return;
+    sendAllPairingQueries();
+    execFile(resolveExecutable("adb"), ["mdns", "services"], { timeout: 1500, encoding: "utf-8", windowsHide: true }, (_err, stdout) => {
+      if (activeQrSession !== session || session.status.phase !== "waiting") return;
+      const eps = parseAdbMdnsServicesOutput(stdout ?? "", "_adb-tls-pairing._tcp");
+      if (eps.length > 0) void handleQrEndpointCandidates(session, eps);
+    });
+  }, 1500);
+
+  session.timeoutTimer = setTimeout(() => {
+    if (activeQrSession !== session) return;
+    if (session.status.phase === "waiting") {
+      cleanupQrSessionResources(session);
+      session.status = {
+        ...session.status,
+        phase: "error",
+        message: "QR pairing timed out. Click New QR to try again.",
+      };
+    }
+  }, 120000);
+
+  return { ...session.status };
+}
+
+export function getQrPairingStatus(): QrPairingStatus {
+  if (!activeQrSession) {
+    return { sessionId: null, phase: "idle", message: "" };
+  }
+  return { ...activeQrSession.status };
+}
+
+export function cancelQrPairing(): QrPairingStatus {
+  if (!activeQrSession) {
+    return { sessionId: null, phase: "cancelled", message: "" };
+  }
+  const session = activeQrSession;
+  cleanupQrSessionResources(session);
+  activeQrSession = null;
+  return {
+    sessionId: session.sessionId,
+    phase: "cancelled",
+    message: "QR pairing cancelled",
+  };
+}
+
 /** Discovers paired wireless ADB devices via mDNS and connects if none are currently attached. */
+export async function autoConnectWirelessDevicesAsync(): Promise<string[]> {
+  try {
+    const adbPath = resolveExecutable("adb");
+    const current = await new Promise<{ status: number | null; stdout: string }>((resolve) => {
+      execFile(adbPath, ["devices", "-l"], { timeout: 4000, encoding: "utf-8", windowsHide: true }, (err, stdout) => {
+        resolve({ status: err ? 1 : 0, stdout: stdout ?? "" });
+      });
+    });
+    const active = current.status === 0 ? parseAdbDevices(current.stdout).filter((d) => d.state === "device") : [];
+    if (active.length > 0) return [];
+
+    const endpoints = await queryMdnsServiceAsync("_adb-tls-connect._tcp", "_adb-tls-connect", 1200);
+    const connected: string[] = [];
+    for (const { ip, port } of endpoints) {
+      if (await adbConnectAsync(ip, port)) {
+        connected.push(`${ip}:${port}`);
+      }
+    }
+    return connected;
+  } catch {
+    return [];
+  }
+}
+
+/** Synchronous wrapper for CLI callers. */
 export function autoConnectWirelessDevices(): string[] {
   try {
     const adbPath = resolveExecutable("adb");
@@ -575,7 +1471,7 @@ export function autoConnectWirelessDevices(): string[] {
     if (active.length > 0) return [];
 
     const browse = spawnSync("avahi-browse", ["-trp", "_adb-tls-connect._tcp"], {
-      timeout: 3500,
+      timeout: 1800,
       encoding: "utf-8",
       windowsHide: true,
     });
@@ -609,6 +1505,7 @@ export function buildScrcpyCommand(
     `--camera-id=${options.cameraId}`,
     `--camera-size=${options.resolution}`,
     `--camera-fps=${options.fps}`,
+    ...(options.highSpeed ? ["--camera-high-speed"] : []),
     `--video-bit-rate=${VIDEO_QUALITY_BITRATES[quality]}`,
     "--video-codec=h264",
     "--no-audio",
@@ -703,8 +1600,17 @@ export function describeStartupFailure(log: string, fallback: string): string {
   if (normalized.includes("camera") && (normalized.includes("not found") || normalized.includes("invalid camera"))) {
     return "The selected phone camera is unavailable. Detect cameras again.";
   }
+  if (normalized.includes("failed to produce frames")) {
+    return "The selected phone camera failed to produce video frames.";
+  }
+  if (normalized.includes("high speed") || normalized.includes("high-speed")) {
+    return "High-speed mode is not supported for this camera or resolution.";
+  }
   if (normalized.includes("encoder") && (normalized.includes("failed") || normalized.includes("error"))) {
     return "The phone could not start its video encoder. Try 1280x720 at 30 fps.";
+  }
+  if (normalized.includes("video encoding error")) {
+    return "The phone video encoder failed for this camera/resolution. Try another resolution or lens.";
   }
   const detail = log.split(/\r?\n/).reverse().find((line) => /error|failed|fatal|permission denied/i.test(line));
   if (detail) return `${fallback}: ${detail.trim().slice(0, 300)}`;
@@ -712,7 +1618,6 @@ export function describeStartupFailure(log: string, fallback: string): string {
 }
 
 let activeFxProcess: ChildProcess | null = null;
-let activeFxResolution: string | null = null;
 
 function getFxPaths() {
   const paths = getStatePaths();
@@ -790,7 +1695,6 @@ export function stopFxProcess(): void {
   const fx = getFxPaths();
   const pid = readStoredFxPid();
   activeFxProcess = null;
-  activeFxResolution = null;
   removeFile(fx.pid);
   if (!pid) return;
   try {
@@ -809,14 +1713,9 @@ async function ensureFxProcess(rawDevice: string, outDevice: string, resolution:
   writeFxConfig(options);
 
   const existingPid = readStoredFxPid();
-  if (existingPid && activeFxResolution === resolution) {
+  if (existingPid) {
     signalFxReleaseInput();
     return true;
-  }
-
-  if (existingPid) {
-    stopFxProcess();
-    await waitForPidExit(existingPid, 1500);
   }
 
   const [widthText, heightText] = resolution.split("x");
@@ -835,13 +1734,11 @@ async function ensureFxProcess(rawDevice: string, outDevice: string, resolution:
 
   if (!child.pid) return false;
   activeFxProcess = child;
-  activeFxResolution = resolution;
   child.unref();
   writeFileSync(fx.pid, String(child.pid));
   child.once("exit", () => {
     if (activeFxProcess === child) {
       activeFxProcess = null;
-      activeFxResolution = null;
     }
     removeFile(fx.pid);
   });
@@ -905,6 +1802,11 @@ function resolveCustomScrcpyServer(): string | null {
     join(process.cwd(), "bin", "scrcpy-server"),
   ];
   return candidates.find((p) => existsSync(p)) ?? null;
+}
+
+function getScrcpySpawnEnv(): NodeJS.ProcessEnv {
+  const customServer = resolveCustomScrcpyServer();
+  return customServer ? { ...process.env, SCRCPY_SERVER_PATH: customServer } : process.env;
 }
 
 function clearControlForward(): void {
@@ -1095,11 +1997,13 @@ async function startStreamOnce(options: StartStreamOptions, keepFxOnFailure: boo
   const logDescriptor = openSync(paths.log, "w");
   let child: ChildProcess;
 
-  const customServer = resolveCustomScrcpyServer();
-  const spawnEnv = customServer ? { ...process.env, SCRCPY_SERVER_PATH: customServer } : process.env;
+  const spawnEnv = getScrcpySpawnEnv();
+  const useStdbuf = process.platform === "linux" && existsSync("/usr/bin/stdbuf");
+  const spawnCmd = useStdbuf ? "/usr/bin/stdbuf" : scrcpy.executable;
+  const spawnArgs = useStdbuf ? ["-oL", "-eL", scrcpy.executable, ...command.args] : command.args;
 
   try {
-    child = spawn(scrcpy.executable, command.args, {
+    child = spawn(spawnCmd, spawnArgs, {
       detached: true,
       stdio: ["ignore", logDescriptor, logDescriptor],
       windowsHide: false,
@@ -1281,7 +2185,7 @@ export async function restartStream(options: StartStreamOptions): Promise<StartS
   try {
     const keepFx = Boolean(
       process.platform === "linux" &&
-      activeFxResolution === options.resolution &&
+      readStoredFxPid() &&
       findRawV4l2LoopbackDevice() &&
       resolveFxBinary(),
     );

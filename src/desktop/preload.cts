@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
     cameraId: string;
     resolution: string;
     fps: string;
+    highSpeed?: boolean;
     serial?: string;
     rotation?: string;
     quality?: string;
@@ -24,6 +25,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
     cameraId: string;
     resolution: string;
     fps: string;
+    highSpeed?: boolean;
     serial?: string;
     rotation?: string;
     quality?: string;
@@ -48,7 +50,13 @@ contextBridge.exposeInMainWorld("electronAPI", {
   stopStream: () => ipcRenderer.invoke("stop-stream"),
   
   adbConnect: (ip: string, port: string) => ipcRenderer.invoke("adb-connect", ip, port),
+  adbConnectDetailed: (ip: string, port: string) => ipcRenderer.invoke("adb-connect-detailed", ip, port),
+  getLastConnection: () => ipcRenderer.invoke("get-last-connection"),
+  clearLastConnection: () => ipcRenderer.invoke("clear-last-connection"),
   adbPair: (ip: string, port: string, code: string) => ipcRenderer.invoke("adb-pair", ip, port, code),
+  startQrPairing: () => ipcRenderer.invoke("start-qr-pairing"),
+  getQrPairingStatus: () => ipcRenderer.invoke("get-qr-pairing-status"),
+  cancelQrPairing: () => ipcRenderer.invoke("cancel-qr-pairing"),
   adbDisconnect: () => ipcRenderer.invoke("adb-disconnect"),
   adbKillServer: () => ipcRenderer.invoke("adb-kill-server"),
 });
@@ -57,7 +65,18 @@ declare global {
   interface Window {
     electronAPI: {
       getDevices: () => Promise<Array<{ serial: string; state: string; type: "WiFi" | "USB"; model?: string }>>;
-      getCameras: (serial?: string) => Promise<Record<string, { facing: string; fps: string[]; resolutions: string[] }>>;
+      getCameras: (serial?: string) => Promise<Record<string, {
+        facing: string;
+        fps: string[];
+        resolutions: string[];
+        highSpeedFps?: Record<string, string[]>;
+        label?: string;
+        sensorSize?: string;
+        focalMm?: number;
+        eq35Mm?: number;
+        minFocus?: number;
+        logical?: string[];
+      }>>;
       getStatus: () => Promise<{ running: boolean; pid: number | null; config: Record<string, string> }>;
       getRuntimeInfo: () => Promise<{
         platform: NodeJS.Platform;
@@ -74,6 +93,7 @@ declare global {
         cameraId: string;
         resolution: string;
         fps: string;
+        highSpeed?: boolean;
         serial?: string;
         rotation?: "0" | "90" | "180" | "270";
         quality?: "low" | "medium" | "high" | "ultra";
@@ -88,6 +108,7 @@ declare global {
         cameraId: string;
         resolution: string;
         fps: string;
+        highSpeed?: boolean;
         serial?: string;
         rotation?: "0" | "90" | "180" | "270";
         quality?: "low" | "medium" | "high" | "ultra";
@@ -111,7 +132,33 @@ declare global {
       setCameraControl: (cmd: string, arg?: string) => Promise<Record<string, unknown>>;
       stopStream: () => Promise<boolean>;
       adbConnect: (ip: string, port: string) => Promise<boolean>;
+      adbConnectDetailed: (ip: string, port: string) => Promise<{ success: boolean; ip: string; port: string; error?: string }>;
+      getLastConnection: () => Promise<{ ip: string; port: string; model?: string; updatedAt?: string } | null>;
+      clearLastConnection: () => Promise<boolean>;
       adbPair: (ip: string, port: string, code: string) => Promise<boolean>;
+      startQrPairing: () => Promise<{
+        sessionId: string | null;
+        phase: "idle" | "waiting" | "pairing" | "paired" | "connected" | "error" | "cancelled";
+        qrDataUrl?: string;
+        payload?: string;
+        message: string;
+        deviceIp?: string;
+        connectedSerial?: string;
+      }>;
+      getQrPairingStatus: () => Promise<{
+        sessionId: string | null;
+        phase: "idle" | "waiting" | "pairing" | "paired" | "connected" | "error" | "cancelled";
+        qrDataUrl?: string;
+        payload?: string;
+        message: string;
+        deviceIp?: string;
+        connectedSerial?: string;
+      }>;
+      cancelQrPairing: () => Promise<{
+        sessionId: string | null;
+        phase: "idle" | "waiting" | "pairing" | "paired" | "connected" | "error" | "cancelled";
+        message: string;
+      }>;
       adbDisconnect: () => Promise<boolean>;
       adbKillServer: () => Promise<boolean>;
     };

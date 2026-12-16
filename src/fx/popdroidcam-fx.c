@@ -266,28 +266,56 @@ static int write_all(int fd, const uint8_t *buf, size_t len) {
     return 0;
 }
 
-static int open_output_device(const char *path, int w, int h) {
+static int open_output_device(const char *path, int *w_io, int *h_io) {
     int fd = open(path, O_RDWR);
     if (fd < 0) {
         perror("open output device");
         return -1;
     }
 
+    int w = *w_io;
+    int h = *h_io;
     struct v4l2_format fmt;
-    memset(&fmt, 0, sizeof(fmt));
-    fmt.type = V4L2_BUF_TYPE_VIDEO_OUTPUT;
-    fmt.fmt.pix.width = (uint32_t)w;
-    fmt.fmt.pix.height = (uint32_t)h;
-    fmt.fmt.pix.pixelformat = V4L2_PIX_FMT_YUV420;
-    fmt.fmt.pix.field = V4L2_FIELD_NONE;
-    fmt.fmt.pix.bytesperline = (uint32_t)w;
-    fmt.fmt.pix.sizeimage = (uint32_t)(w * h * 3 / 2);
-    fmt.fmt.pix.colorspace = V4L2_COLORSPACE_SRGB;
+    int sfmt_ok = 0;
+    for (int attempt = 0; attempt < 20; attempt++) {
+        memset(&fmt, 0, sizeof(fmt));
+        fmt.type = V4L2_BUF_TYPE_VIDEO_OUTPUT;
+        fmt.fmt.pix.width = (uint32_t)w;
+        fmt.fmt.pix.height = (uint32_t)h;
+        fmt.fmt.pix.pixelformat = V4L2_PIX_FMT_YUV420;
+        fmt.fmt.pix.field = V4L2_FIELD_NONE;
+        fmt.fmt.pix.bytesperline = (uint32_t)w;
+        fmt.fmt.pix.sizeimage = (uint32_t)(w * h * 3 / 2);
+        fmt.fmt.pix.colorspace = V4L2_COLORSPACE_SRGB;
 
-    if (xioctl(fd, VIDIOC_S_FMT, &fmt) < 0) {
-        perror("VIDIOC_S_FMT output");
-        close(fd);
-        return -1;
+        if (xioctl(fd, VIDIOC_S_FMT, &fmt) == 0) {
+            sfmt_ok = 1;
+            break;
+        }
+        if (errno != EBUSY) {
+            perror("VIDIOC_S_FMT output");
+            close(fd);
+            return -1;
+        }
+        sleep_ms(100);
+    }
+
+    if (!sfmt_ok) {
+        struct v4l2_format cur;
+        memset(&cur, 0, sizeof(cur));
+        cur.type = V4L2_BUF_TYPE_VIDEO_OUTPUT;
+        if (xioctl(fd, VIDIOC_G_FMT, &cur) == 0 &&
+            cur.fmt.pix.pixelformat == V4L2_PIX_FMT_YUV420 &&
+            cur.fmt.pix.width >= 16 && cur.fmt.pix.height >= 16) {
+            *w_io = even_clamp((int)cur.fmt.pix.width, 160, 4096);
+            *h_io = even_clamp((int)cur.fmt.pix.height, 120, 4096);
+            fprintf(stderr, "Output device busy; reusing existing %dx%d YU12 format\n", *w_io, *h_io);
+            fflush(stderr);
+        } else {
+            perror("VIDIOC_S_FMT output (busy)");
+            close(fd);
+            return -1;
+        }
     }
     return fd;
 }
@@ -313,7 +341,7 @@ int main(int argc, char **argv) {
     sa_rel.sa_handler = handle_release;
     sigaction(SIGUSR1, &sa_rel, NULL);
 
-    int out_fd = open_output_device(out_path, out_w, out_h);
+    int out_fd = open_output_device(out_path, &out_w, &out_h);
     if (out_fd < 0) return 1;
 
     size_t out_y_size = (size_t)out_w * (size_t)out_h;

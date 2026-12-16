@@ -8,9 +8,14 @@ import {
   stopStream,
   isRunning,
   getCurrentConfig,
-  adbConnect,
+  adbConnectDetailed,
   adbPair,
   adbDisconnect,
+  getLastConnection,
+  clearLastConnection,
+  startQrPairing,
+  getQrPairingStatus,
+  cancelQrPairing,
   isStartStreamOptions,
 } from "../utils";
 
@@ -102,6 +107,17 @@ async function handleRequest(req: Request): Promise<Response> {
       return jsonResponse({ success: stopped });
     }
 
+    // GET /api/last-connection - Get last wireless connection
+    if (apiPath === "/last-connection" && method === "GET") {
+      return jsonResponse({ connection: getLastConnection() });
+    }
+
+    // DELETE /api/last-connection - Clear last wireless connection
+    if (apiPath === "/last-connection" && method === "DELETE") {
+      clearLastConnection();
+      return jsonResponse({ success: true });
+    }
+
     // POST /api/connect - Connect to device over WiFi
     if (apiPath === "/connect" && method === "POST") {
       try {
@@ -109,8 +125,8 @@ async function handleRequest(req: Request): Promise<Response> {
         if (!hasStringFields(body, ["ip", "port"])) {
           return jsonResponse({ success: false, error: "Invalid connection details" }, 400);
         }
-        const success = adbConnect(body.ip, body.port);
-        return jsonResponse({ success });
+        const result = adbConnectDetailed(body.ip, body.port);
+        return jsonResponse(result);
       } catch (e) {
         return jsonResponse({ success: false, error: String(e) }, 400);
       }
@@ -128,6 +144,26 @@ async function handleRequest(req: Request): Promise<Response> {
       } catch (e) {
         return jsonResponse({ success: false, error: String(e) }, 400);
       }
+    }
+
+    // POST /api/pair/qr/start - Start QR pairing session
+    if (apiPath === "/pair/qr/start" && method === "POST") {
+      try {
+        const status = await startQrPairing();
+        return jsonResponse(status);
+      } catch (e) {
+        return jsonResponse({ phase: "error", message: String(e) }, 500);
+      }
+    }
+
+    // GET /api/pair/qr/status - Poll QR pairing status
+    if (apiPath === "/pair/qr/status" && method === "GET") {
+      return jsonResponse(getQrPairingStatus());
+    }
+
+    // POST /api/pair/qr/cancel - Cancel QR pairing session
+    if (apiPath === "/pair/qr/cancel" && method === "POST") {
+      return jsonResponse(cancelQrPairing());
     }
 
     // POST /api/disconnect - Disconnect all wireless devices

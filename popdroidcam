@@ -11,6 +11,9 @@ while [ -L "$SOURCE" ]; do
     [[ $SOURCE != /* ]] && SOURCE="$DIR/$SOURCE"
 done
 SCRIPT_DIR="$(cd "$(dirname "$SOURCE")" && pwd)"
+if [ -f "$SCRIPT_DIR/bin/scrcpy-server" ] && [ -z "${SCRCPY_SERVER_PATH:-}" ]; then
+    export SCRCPY_SERVER_PATH="$SCRIPT_DIR/bin/scrcpy-server"
+fi
 
 mkdir -p "$STATE_DIR"
 
@@ -356,14 +359,17 @@ cmd_list() {
     echo "Available cameras:"
     
     local current_cam=""
+    local cam_re='--camera-id=([^[:space:]]+)[[:space:]]+\(([^,]+),[[:space:]]*([0-9]+x[0-9]+),[[:space:]]*fps=[{[]([^]}]+)[]}]([^)]*)\)'
     echo "$output" | while IFS= read -r line; do
         # Camera header line
-        if [[ "$line" =~ --camera-id=([0-9]+).*\(([^,]+),.*fps=\[([^\]]+)\] ]]; then
+        if [[ "$line" =~ $cam_re ]]; then
             local id="${BASH_REMATCH[1]}"
             local facing="${BASH_REMATCH[2]}"
-            local fps_list="${BASH_REMATCH[3]}"
+            local sensor="${BASH_REMATCH[3]}"
+            local fps_list="${BASH_REMATCH[4]}"
+            local extra="${BASH_REMATCH[5]}"
             echo ""
-            echo -e "  ${CYAN}Camera $id${NC} ($facing)"
+            echo -e "  ${CYAN}Camera $id${NC} ($facing, $sensor$extra)"
             echo "    FPS: $fps_list"
             echo "    Resolutions:"
             current_cam="$id"

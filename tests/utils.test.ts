@@ -1,9 +1,18 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import {
   WINDOWS_CAPTURE_TITLE,
+  adbConnectDetailed,
   buildScrcpyCommand,
+  cancelQrPairing,
+  clearLastConnection,
   describeStartupFailure,
+  generateQrPairingCredentials,
+  getLastConnection,
+  getQrPairingStatus,
   getStatePaths,
   isLiveEffectsOptions,
   isStartStreamOptions,
@@ -11,12 +20,18 @@ import {
   isScrcpyCommandLine,
   isStartupReadyLog,
   parseAdbDevices,
+  parseAdbMdnsServicesOutput,
   parseCameraSizes,
   parseMdnsAdbConnectServices,
+  parseMdnsAdbPairingServices,
+  parseMdnsPairingPacket,
+  parseMdnsServicePacketDetails,
   parseZoomFactor,
   resolveExecutable,
   restartStream,
+  saveLastConnection,
   shouldAcceptStartupTimeout,
+  startQrPairing,
   stopStreamAsync,
 } from "../src/utils.ts";
 
@@ -213,4 +228,207 @@ test("validates Phase 1 image tuning and Phase 2 camera control commands", () =>
   assert.equal(isValidCameraControlCommand("EV", "-4"), true);
   assert.equal(isValidCameraControlCommand("HDR", "1"), true);
   assert.equal(isValidCameraControlCommand("UNKNOWN", "1"), false);
+});
+
+test("parses multi-lens camera metadata, assigns lens labels, and deduplicates HAL clones", () => {
+  const output = [
+    "[server] INFO: List of cameras:",
+    "    --camera-id=0    (back, 4624x3472, fps={15, 20, 30}, zoom-range=[1, 10], focal=5.43mm, eq35=26mm, min-focus=10.0)",
+    "        - 1920x1080",
+    "    --camera-id=1    (front, 2592x1940, fps={15, 30}, zoom-range=[1, 10], focal=3.14mm, eq35=27mm, min-focus=0.0)",
+    "        - 1920x1080",
+    "    --camera-id=20    (back, 1600x1200, fps={15, 30}, zoom-range=[1, 10], focal=1.94mm, eq35=25mm, min-focus=0.0)",
+    "        - 1600x1200",
+    "    --camera-id=21    (back, 3264x2448, fps={15, 30}, zoom-range=[1, 10], focal=1.66mm, eq35=16mm, min-focus=0.0)",
+    "        - 1920x1080",
+    "    --camera-id=22    (back, 1600x1200, fps={15, 30}, zoom-range=[1, 10], focal=1.94mm, eq35=25mm, min-focus=50.0)",
+    "        - 1600x1200",
+    "    --camera-id=23    (back, 4000x3000, fps={15, 30}, zoom-range=[1, 10], focal=12.00mm, eq35=70mm, min-focus=4.0)",
+    "        - 1920x1080",
+    "    --camera-id=61    (back, 4624x3472, fps={15, 20, 30}, zoom-range=[1, 10], focal=5.43mm, eq35=26mm, min-focus=10.0, logical=[0, 20])",
+    "        - 1920x1080",
+    "    --camera-id=100    (back, 4624x3472, fps={15, 20, 30}, zoom-range=[1, 10], focal=5.43mm, eq35=26mm, min-focus=10.0)",
+    "        - 1920x1080",
+  ].join("\n");
+
+  const parsed = parseCameraSizes(output);
+  assert.deepEqual(Object.keys(parsed), ["0", "1", "20", "21", "22", "23", "61"]);
+  assert.equal(parsed["0"].label, "Main (26mm)");
+  assert.equal(parsed["1"].label, "Main (27mm)");
+  assert.equal(parsed["20"].label, "Aux (25mm)");
+  assert.equal(parsed["21"].label, "Ultrawide (16mm)");
+  assert.equal(parsed["22"].label, "Macro (25mm)");
+  assert.equal(parsed["23"].label, "Telephoto (70mm)");
+  assert.equal(parsed["61"].label, "Multi [0,20] (26mm)");
+  assert.deepEqual(parsed["61"].logical, ["0", "20"]);
+});
+
+function encodeDnsName(name: string): Buffer {
+  const parts = name.split(".").filter(Boolean);
+  const chunks = parts.map((p) => Buffer.concat([Buffer.from([p.length]), Buffer.from(p, "utf-8")]));
+  chunks.push(Buffer.from([0]));
+  return Buffer.concat(chunks);
+}
+
+test("generates ADB QR pairing credentials and parses pairing mDNS endpoints", async () => {
+  const creds = generateQrPairingCredentials();
+  assert.match(creds.serviceName, /^popdroidcam-[0-9a-f]{8}$/);
+  assert.match(creds.password, /^\d{6}$/);
+  assert.equal(creds.payload, `WIFI:T:ADB;S:${creds.serviceName};P:${creds.password};;`);
+
+  assert.deepEqual(
+    parseMdnsAdbPairingServices(
+      `=;wlo1;IPv4;${creds.serviceName};_adb-tls-pairing._tcp;local;Android.local;192.168.1.5;39481;"v=1"`,
+    ),
+    [{ instance: creds.serviceName, ip: "192.168.1.5", port: "39481" }],
+  );
+
+  assert.deepEqual(
+    parseAdbMdnsServicesOutput(
+      `${creds.serviceName}\t_adb-tls-pairing._tcp.\t192.168.1.5:39481\nother\t_adb-tls-connect._tcp.\t192.168.1.5:42001\n`,
+      "_adb-tls-pairing._tcp",
+    ),
+    [{ instance: creds.serviceName, ip: "192.168.1.5", port: "39481" }],
+  );
+
+  // Build a minimal DNS-SD packet with 1 SRV record (port 41234) and 1 A record (192.168.1.9).
+  const header = Buffer.alloc(12);
+  header.writeUInt16BE(2, 6); // ANCOUNT = 2
+  const srvName = encodeDnsName(`${creds.serviceName}._adb-tls-pairing._tcp.local`);
+  const targetName = encodeDnsName("Android.local");
+  const srvMeta = Buffer.alloc(10);
+  srvMeta.writeUInt16BE(33, 0); // SRV
+  srvMeta.writeUInt16BE(1, 2);
+  srvMeta.writeUInt16BE(6 + targetName.length, 8);
+  const srvBody = Buffer.alloc(6);
+  srvBody.writeUInt16BE(41234, 4);
+
+  const aMeta = Buffer.alloc(10);
+  aMeta.writeUInt16BE(1, 0); // A
+  aMeta.writeUInt16BE(1, 2);
+  aMeta.writeUInt16BE(4, 8);
+  const aBody = Buffer.from([192, 168, 1, 9]);
+
+  const packet = Buffer.concat([header, srvName, srvMeta, srvBody, targetName, targetName, aMeta, aBody]);
+  assert.deepEqual(parseMdnsPairingPacket(packet, "10.0.0.1"), [
+    { instance: creds.serviceName, ip: "192.168.1.9", port: "41234" },
+  ]);
+
+  const started = await startQrPairing();
+  assert.equal(started.phase, "waiting");
+  assert.ok(started.qrDataUrl?.startsWith("data:image/png;base64,"));
+  assert.equal(getQrPairingStatus().sessionId, started.sessionId);
+  const cancelled = cancelQrPairing();
+  assert.equal(cancelled.phase, "cancelled");
+  assert.equal(getQrPairingStatus().phase, "idle");
+});
+
+test("parses high-speed 60fps+ options and PTR targets for mDNS discovery", () => {
+  const output = [
+    "[server] INFO: List of cameras:",
+    "    --camera-id=0    (back, 4000x3000, fps={15, 30, 60})",
+    "        - 1920x1080",
+    "        - 1280x720",
+    "      High speed capture (--camera-high-speed):",
+    "        - 1920x1080 (fps={60, 120})",
+    "        - 1280x720 (fps={120, 240})",
+  ].join("\n");
+
+  const parsed = parseCameraSizes(output);
+  assert.deepEqual(parsed["0"].fps, ["15", "30", "60"]);
+  assert.deepEqual(parsed["0"].highSpeedFps, {
+    "1920x1080": ["60", "120"],
+    "1280x720": ["120", "240"],
+  });
+
+  const cmd = buildScrcpyCommand({ cameraId: "0", resolution: "1920x1080", fps: "120", highSpeed: true }, "linux", "/dev/video0");
+  if (!cmd.success) assert.fail(cmd.error);
+  assert.ok(cmd.args.includes("--camera-high-speed"));
+  assert.ok(cmd.args.includes("--camera-fps=120"));
+
+  // Build PTR-only mDNS packet and verify ptrTargets extraction.
+  const ptrHeader = Buffer.alloc(12);
+  ptrHeader.writeUInt16BE(1, 6); // ANCOUNT = 1
+  const ptrOwner = encodeDnsName("_adb-tls-pairing._tcp.local");
+  const ptrTarget = encodeDnsName("popdroidcam-12345678._adb-tls-pairing._tcp.local");
+  const ptrMeta = Buffer.alloc(10);
+  ptrMeta.writeUInt16BE(12, 0); // PTR
+  ptrMeta.writeUInt16BE(1, 2);
+  ptrMeta.writeUInt16BE(ptrTarget.length, 8);
+  const ptrPkt = Buffer.concat([ptrHeader, ptrOwner, ptrMeta, ptrTarget]);
+  const details = parseMdnsServicePacketDetails(ptrPkt, "192.168.1.5", "_adb-tls-pairing");
+  assert.deepEqual(details.endpoints, []);
+  assert.deepEqual(details.ptrTargets, ["popdroidcam-12345678._adb-tls-pairing._tcp.local"]);
+});
+
+test("filters unstreamable 0-resolution cameras and classifies frame/high-speed errors", () => {
+  const output = [
+    "[server] INFO: List of cameras:",
+    "    --camera-id=0    (back, 4624x3472, fps={15, 30})",
+    "        - 1920x1080",
+    "    --camera-id=99   (back, 640x480, fps={30})",
+    "        (none)",
+  ].join("\n");
+  const parsed = parseCameraSizes(output);
+  assert.deepEqual(Object.keys(parsed), ["0"]);
+
+  assert.equal(
+    describeStartupFailure("[server] ERROR: Camera failed to produce frames", "fallback"),
+    "The selected phone camera failed to produce video frames.",
+  );
+  assert.equal(
+    describeStartupFailure("[server] ERROR: Video encoding error", "fallback"),
+    "The phone video encoder failed for this camera/resolution. Try another resolution or lens.",
+  );
+  assert.equal(
+    describeStartupFailure("ERROR: High speed mode not supported", "fallback"),
+    "High-speed mode is not supported for this camera or resolution.",
+  );
+});
+
+test("persists and clears last wireless connection with validation", () => {
+  const dir = mkdtempSync(join(tmpdir(), "popdroidcam-conn-"));
+  try {
+    const paths = getStatePaths("linux", {}, dir);
+    assert.equal(getLastConnection(paths), null);
+
+    saveLastConnection({ ip: "192.168.1.42", port: "41234", model: "Pixel 7" }, paths);
+    const saved = getLastConnection(paths);
+    assert.equal(saved?.ip, "192.168.1.42");
+    assert.equal(saved?.port, "41234");
+    assert.equal(saved?.model, "Pixel 7");
+
+    // Preserves model when reconnecting to same ip:port without model
+    saveLastConnection({ ip: " 192.168.1.42 ", port: "41234" }, paths);
+    assert.equal(getLastConnection(paths)?.model, "Pixel 7");
+
+    // Ignores invalid port
+    saveLastConnection({ ip: "192.168.1.99", port: "70000" }, paths);
+    assert.equal(getLastConnection(paths)?.ip, "192.168.1.42");
+
+    clearLastConnection(paths);
+    assert.equal(getLastConnection(paths), null);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("parses no-permissions USB debugging state and validates adbConnectDetailed inputs", () => {
+  const devices = parseAdbDevices([
+    "List of devices attached",
+    "usb123 no permissions (verify udev rules)",
+    "usb456 offline usb:1-2",
+  ].join("\n"));
+  assert.deepEqual(devices, [
+    { serial: "usb123", state: "no permissions", type: "USB", model: undefined },
+    { serial: "usb456", state: "offline", type: "USB", model: undefined },
+  ]);
+
+  const badIp = adbConnectDetailed("   ", "5555");
+  assert.equal(badIp.success, false);
+  assert.match(badIp.error ?? "", /valid ip/i);
+
+  const badPort = adbConnectDetailed("192.168.1.10", "99999");
+  assert.equal(badPort.success, false);
+  assert.match(badPort.error ?? "", /valid port/i);
 });

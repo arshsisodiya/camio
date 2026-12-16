@@ -1,8 +1,310 @@
+diff --git a/server/src/main/java/com/genymobile/scrcpy/util/LogUtils.java b/server/src/main/java/com/genymobile/scrcpy/util/LogUtils.java
+index 4f4605e..979faec 100644
+--- a/server/src/main/java/com/genymobile/scrcpy/util/LogUtils.java
++++ b/server/src/main/java/com/genymobile/scrcpy/util/LogUtils.java
+@@ -23,11 +23,16 @@ import android.media.MediaCodecInfo;
+ import android.media.MediaCodecList;
+ import android.os.Build;
+ import android.util.Range;
++import android.util.SizeF;
+ 
+ import java.text.DecimalFormat;
++import java.util.ArrayList;
+ import java.util.Collections;
++import java.util.LinkedHashSet;
+ import java.util.List;
++import java.util.Locale;
+ import java.util.Objects;
++import java.util.Set;
+ import java.util.SortedSet;
+ import java.util.TreeSet;
+ 
+@@ -122,14 +127,16 @@ public final class LogUtils {
+         }
+     }
+ 
+-    private static boolean isCameraBackwardCompatible(CameraCharacteristics characteristics) {
++    private static final int MAX_PROBE_CAMERA_ID = 127;
++
++    private static boolean hasCapability(CameraCharacteristics characteristics, int target) {
+         int[] capabilities = characteristics.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES);
+         if (capabilities == null) {
+             return false;
+         }
+ 
+         for (int capability : capabilities) {
+-            if (capability == CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_BACKWARD_COMPATIBLE) {
++            if (capability == target) {
+                 return true;
+             }
+         }
+@@ -137,12 +144,96 @@ public final class LogUtils {
+         return false;
+     }
+ 
++    private static boolean isCameraBackwardCompatible(CameraCharacteristics characteristics) {
++        return hasCapability(characteristics, CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_BACKWARD_COMPATIBLE);
++    }
++
++    public static List<String> getAllCameraIds(CameraManager cameraManager) throws CameraAccessException {
++        Set<String> ids = new LinkedHashSet<>();
++        String[] publicIds = cameraManager.getCameraIdList();
++        Collections.addAll(ids, publicIds);
++
++        // Probe vendor-hidden auxiliary camera IDs (e.g., Xiaomi/Qualcomm IDs 20+, 40+, etc.)
++        for (int i = 0; i <= MAX_PROBE_CAMERA_ID; i++) {
++            String candidate = String.valueOf(i);
++            if (ids.contains(candidate)) {
++                continue;
++            }
++            try {
++                cameraManager.getCameraCharacteristics(candidate);
++                ids.add(candidate);
++            } catch (Throwable ignored) {
++                // Unknown or inaccessible camera ID
++            }
++        }
++
++        // Also include physical sub-cameras exposed by logical multi-cameras (API 28+)
++        if (Build.VERSION.SDK_INT >= AndroidVersions.API_28_ANDROID_9) {
++            List<String> snapshot = new ArrayList<>(ids);
++            for (String id : snapshot) {
++                try {
++                    CameraCharacteristics cc = cameraManager.getCameraCharacteristics(id);
++                    Set<String> physicalIds = cc.getPhysicalCameraIds();
++                    if (physicalIds != null) {
++                        for (String physId : physicalIds) {
++                            if (!ids.contains(physId)) {
++                                try {
++                                    cameraManager.getCameraCharacteristics(physId);
++                                    ids.add(physId);
++                                } catch (Throwable ignored) {
++                                    // Physical camera characteristics unavailable
++                                }
++                            }
++                        }
++                    }
++                } catch (Throwable ignored) {
++                    // Ignore inaccessible characteristics
++                }
++            }
++        }
++
++        return new ArrayList<>(ids);
++    }
++
++    public static String findLogicalParentCameraId(CameraManager cameraManager, String physicalCameraId) {
++        if (Build.VERSION.SDK_INT < AndroidVersions.API_28_ANDROID_9 || physicalCameraId == null) {
++            return null;
++        }
++        try {
++            String[] publicIds = cameraManager.getCameraIdList();
++            Set<String> publicSet = new LinkedHashSet<>();
++            Collections.addAll(publicSet, publicIds);
++            for (String id : getAllCameraIds(cameraManager)) {
++                if (id.equals(physicalCameraId)) {
++                    continue;
++                }
++                if (!publicSet.isEmpty() && !publicSet.contains(id)) {
++                    continue;
++                }
++                try {
++                    CameraCharacteristics cc = cameraManager.getCameraCharacteristics(id);
++                    Set<String> physicalIds = cc.getPhysicalCameraIds();
++                    if (physicalIds != null && physicalIds.contains(physicalCameraId)) {
++                        return id;
++                    }
++                } catch (Throwable ignored) {
++                    // Ignore
++                }
++            }
++        } catch (CameraAccessException ignored) {
++            // Ignore
++        }
++        return null;
++    }
++
+     public static String buildCameraListMessage(boolean includeSizes) {
+         StringBuilder builder = new StringBuilder("List of cameras:");
+         CameraManager cameraManager = ServiceManager.getCameraManager();
+         try {
+-            String[] cameraIds = cameraManager.getCameraIdList();
+-            if (cameraIds.length == 0) {
++            Set<String> publicIdSet = new LinkedHashSet<>();
++            Collections.addAll(publicIdSet, cameraManager.getCameraIdList());
++            List<String> cameraIds = getAllCameraIds(cameraManager);
++            if (cameraIds.isEmpty()) {
+                 builder.append("\n    (none)");
+             } else {
+                 for (String id : cameraIds) {
+@@ -154,20 +245,51 @@ public final class LogUtils {
+                         continue;
+                     }
+ 
++                    // Hidden vendor logical multi-cameras (not in getCameraIdList) often require
++                    // proprietary dual-surface sessions and produce 0 frames or encoder crashes.
++                    if (!publicIdSet.contains(id) && Build.VERSION.SDK_INT >= AndroidVersions.API_28_ANDROID_9
++                            && hasCapability(characteristics, CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_LOGICAL_MULTI_CAMERA)) {
++                        continue;
++                    }
++
++                    StreamConfigurationMap configs = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
++                    android.util.Size[] sizes = configs != null ? configs.getOutputSizes(MediaCodec.class) : null;
++                    if (sizes == null || sizes.length == 0) {
++                        continue;
++                    }
++
+                     builder.append("\n    --camera-id=").append(id);
+ 
+-                    int facing = characteristics.get(CameraCharacteristics.LENS_FACING);
++                    Integer facingObj = characteristics.get(CameraCharacteristics.LENS_FACING);
++                    int facing = facingObj != null ? facingObj : -1;
+                     builder.append("    (").append(getCameraFacingName(facing)).append(", ");
+ 
+                     Rect activeSize = characteristics.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE);
+-                    builder.append(activeSize.width()).append("x").append(activeSize.height());
+-
++                    if (activeSize != null) {
++                        builder.append(activeSize.width()).append("x").append(activeSize.height());
++                    } else {
++                        builder.append("0x0");
++                    }
+                     try {
+                         // Capture frame rates for low-FPS mode are the same for every resolution
+                         Range<Integer>[] lowFpsRanges = characteristics.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
++                        SortedSet<Integer> fpsSet = new TreeSet<>();
+                         if (lowFpsRanges != null) {
+-                            String uniqueLowFps = getFormattedUniqueSet(lowFpsRanges);
+-                            builder.append(", fps=").append(uniqueLowFps);
++                            for (Range<Integer> range : lowFpsRanges) {
++                                fpsSet.add(range.getUpper());
++                            }
++                        }
++                        if (sizes != null) {
++                            for (android.util.Size s : sizes) {
++                                long minDur = configs.getOutputMinFrameDuration(MediaCodec.class, s);
++                                if (minDur > 0 && minDur <= 16_666_667L) {
++                                    fpsSet.add(60);
++                                    break;
++                                }
++                            }
++                        }
++                        if (!fpsSet.isEmpty()) {
++                            builder.append(", fps=").append(formatIntSet(fpsSet));
+                         }
+                     } catch (Exception e) {
+                         // Some devices may provide invalid ranges, causing an IllegalArgumentException "lower must be less than or equal to upper"
+@@ -186,26 +308,47 @@ public final class LogUtils {
+                         }
+                     }
+ 
+-                    builder.append(')');
++                    float[] focalLengths = characteristics.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
++                    SizeF physicalSize = characteristics.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
++                    if (focalLengths != null && focalLengths.length > 0) {
++                        float focal = focalLengths[0];
++                        builder.append(", focal=").append(String.format(Locale.US, "%.2fmm", focal));
++                        if (physicalSize != null && physicalSize.getWidth() > 0) {
++                            int eq35 = Math.round(focal * 36.0f / physicalSize.getWidth());
++                            builder.append(", eq35=").append(eq35).append("mm");
++                        }
++                    }
++
++                    Float minFocusDist = characteristics.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE);
++                    if (minFocusDist != null) {
++                        builder.append(", min-focus=").append(String.format(Locale.US, "%.1f", minFocusDist));
++                    }
+ 
+-                    if (includeSizes) {
+-                        StreamConfigurationMap configs = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
++                    if (Build.VERSION.SDK_INT >= AndroidVersions.API_28_ANDROID_9) {
++                        Set<String> physIds = characteristics.getPhysicalCameraIds();
++                        if (physIds != null && !physIds.isEmpty()) {
++                            builder.append(", logical=").append(physIds);
++                        }
++                    }
+ 
+-                        android.util.Size[] sizes = configs.getOutputSizes(MediaCodec.class);
+-                        if (sizes == null || sizes.length == 0) {
+-                            builder.append("\n        (none)");
+-                        } else {
+-                            for (android.util.Size size : sizes) {
+-                                builder.append("\n        - ").append(size.getWidth()).append('x').append(size.getHeight());
+-                            }
++                    builder.append(')');
++
++                    if (includeSizes && configs != null) {
++                        for (android.util.Size size : sizes) {
++                            builder.append("\n        - ").append(size.getWidth()).append('x').append(size.getHeight());
+                         }
+ 
+                         android.util.Size[] highSpeedSizes = configs.getHighSpeedVideoSizes();
+                         if (highSpeedSizes != null && highSpeedSizes.length > 0) {
+                             builder.append("\n      High speed capture (--camera-high-speed):");
+                             for (android.util.Size size : highSpeedSizes) {
+-                                Range<Integer>[] highFpsRanges = configs.getHighSpeedVideoFpsRanges();
+-                                String uniqueHighFps = getFormattedUniqueSet(highFpsRanges);
++                                Range<Integer>[] highFpsRanges;
++                                try {
++                                    highFpsRanges = configs.getHighSpeedVideoFpsRangesFor(size);
++                                } catch (Exception ignored) {
++                                    highFpsRanges = configs.getHighSpeedVideoFpsRanges();
++                                }
++                                String uniqueHighFps = highFpsRanges != null ? getFormattedUniqueSet(highFpsRanges) : "{}";
+                                 builder.append("\n        - ").append(size.getWidth()).append("x").append(size.getHeight());
+                                 builder.append(" (fps=").append(uniqueHighFps).append(')');
+                             }
+@@ -219,12 +362,7 @@ public final class LogUtils {
+         return builder.toString();
+     }
+ 
+-    private static String getFormattedUniqueSet(Range<Integer>[] ranges) {
+-        SortedSet<Integer> set = new TreeSet<>();
+-        for (Range<Integer> range : ranges) {
+-            set.add(range.getUpper());
+-        }
+-
++    private static String formatIntSet(SortedSet<Integer> set) {
+         StringBuilder builder = new StringBuilder("{");
+         boolean first = true;
+         for (Integer i : set) {
+@@ -236,10 +374,17 @@ public final class LogUtils {
+             builder.append(i);
+         }
+         builder.append("}");
+-
+         return builder.toString();
+     }
+ 
++    private static String getFormattedUniqueSet(Range<Integer>[] ranges) {
++        SortedSet<Integer> set = new TreeSet<>();
++        for (Range<Integer> range : ranges) {
++            set.add(range.getUpper());
++        }
++        return formatIntSet(set);
++    }
++
+     private static String getFormattedZoomRange(Range<Float> range) {
+         DecimalFormat format = new DecimalFormat("#.##");
+         return "[" + format.format(range.getLower()) + ", " + format.format(range.getUpper()) + "]";
 diff --git a/server/src/main/java/com/genymobile/scrcpy/video/CameraCapture.java b/server/src/main/java/com/genymobile/scrcpy/video/CameraCapture.java
-index 1aaeafa..119c624 100644
+index 1aaeafa..8b17d6d 100644
 --- a/server/src/main/java/com/genymobile/scrcpy/video/CameraCapture.java
 +++ b/server/src/main/java/com/genymobile/scrcpy/video/CameraCapture.java
-@@ -66,6 +66,7 @@ public class CameraCapture extends SurfaceCapture {
+@@ -25,10 +25,12 @@ import android.hardware.camera2.CameraDevice;
+ import android.hardware.camera2.CameraManager;
+ import android.hardware.camera2.CaptureFailure;
+ import android.hardware.camera2.CaptureRequest;
++import android.hardware.camera2.TotalCaptureResult;
+ import android.hardware.camera2.params.OutputConfiguration;
+ import android.hardware.camera2.params.SessionConfiguration;
+ import android.hardware.camera2.params.StreamConfigurationMap;
+ import android.media.MediaCodec;
++import android.os.Build;
+ import android.os.Handler;
+ import android.os.HandlerThread;
+ import android.util.Range;
+@@ -66,14 +68,30 @@ public class CameraCapture extends SurfaceCapture {
      private final Orientation captureOrientation;
      private final float angle;
      private final boolean initialTorch;
@@ -10,7 +312,10 @@ index 1aaeafa..119c624 100644
      private float zoom;
  
      private VideoConstraints videoConstraints;
-@@ -74,6 +75,19 @@ public class CameraCapture extends SurfaceCapture {
+ 
+     private String cameraId;
++    private String openCameraId;
++    private String physicalCameraId;
      private Size captureSize;
      private Size videoSize; // after OpenGL transforms
      private Range<Float> zoomRange;
@@ -30,7 +335,7 @@ index 1aaeafa..119c624 100644
  
      private AffineMatrix transform;
      private OpenGLRunner glRunner;
-@@ -102,7 +116,9 @@ public class CameraCapture extends SurfaceCapture {
+@@ -102,7 +120,9 @@ public class CameraCapture extends SurfaceCapture {
          assert captureOrientation != null;
          this.angle = options.getAngle();
          this.initialTorch = options.getCameraTorch();
@@ -40,7 +345,76 @@ index 1aaeafa..119c624 100644
      }
  
      @Override
-@@ -305,6 +321,7 @@ public class CameraCapture extends SurfaceCapture {
+@@ -120,8 +140,22 @@ public class CameraCapture extends SurfaceCapture {
+                 throw new ConfigurationException("No matching camera found");
+             }
+ 
+-            Ln.i("Using camera '" + cameraId + "'");
+-            cameraDevice = openCamera(cameraId);
++            CameraManager cameraManager = ServiceManager.getCameraManager();
++            try {
++                openCameraId = cameraId;
++                physicalCameraId = null;
++                Ln.i("Using camera '" + cameraId + "'");
++                cameraDevice = openCamera(openCameraId);
++            } catch (IllegalArgumentException directOpenError) {
++                String parentId = LogUtils.findLogicalParentCameraId(cameraManager, cameraId);
++                if (parentId == null) {
++                    throw directOpenError;
++                }
++                openCameraId = parentId;
++                physicalCameraId = cameraId;
++                Ln.i("Using hidden physical camera '" + cameraId + "' via logical camera '" + parentId + "'");
++                cameraDevice = openCamera(openCameraId);
++            }
+         } catch (CameraAccessException | InterruptedException e) {
+             throw new IOException(e);
+         }
+@@ -164,25 +198,27 @@ public class CameraCapture extends SurfaceCapture {
+     private static String selectCamera(String explicitCameraId, CameraFacing cameraFacing) throws CameraAccessException, ConfigurationException {
+         CameraManager cameraManager = ServiceManager.getCameraManager();
+ 
+-        String[] cameraIds = cameraManager.getCameraIdList();
+         if (explicitCameraId != null) {
+-            if (!Arrays.asList(cameraIds).contains(explicitCameraId)) {
++            try {
++                cameraManager.getCameraCharacteristics(explicitCameraId);
++                return explicitCameraId;
++            } catch (IllegalArgumentException | CameraAccessException e) {
+                 Ln.e("Camera with id " + explicitCameraId + " not found\n" + LogUtils.buildCameraListMessage(false));
+                 throw new ConfigurationException("Camera id not found");
+             }
+-            return explicitCameraId;
+         }
+ 
++        List<String> cameraIds = LogUtils.getAllCameraIds(cameraManager);
+         if (cameraFacing == null) {
+             // Use the first one
+-            return cameraIds.length > 0 ? cameraIds[0] : null;
++            return !cameraIds.isEmpty() ? cameraIds.get(0) : null;
+         }
+ 
+         for (String cameraId : cameraIds) {
+             CameraCharacteristics characteristics = cameraManager.getCameraCharacteristics(cameraId);
+ 
+-            int facing = characteristics.get(CameraCharacteristics.LENS_FACING);
+-            if (cameraFacing.value() == facing) {
++            Integer facing = characteristics.get(CameraCharacteristics.LENS_FACING);
++            if (facing != null && cameraFacing.value() == facing) {
+                 return cameraId;
+             }
+         }
+@@ -291,6 +327,9 @@ public class CameraCapture extends SurfaceCapture {
+ 
+         Surface captureSurface = surface;
+         OutputConfiguration outputConfig = new OutputConfiguration(captureSurface);
++        if (physicalCameraId != null && Build.VERSION.SDK_INT >= AndroidVersions.API_28_ANDROID_9) {
++            outputConfig.setPhysicalCameraId(physicalCameraId);
++        }
+         List<OutputConfiguration> outputs = Collections.singletonList(outputConfig);
+         int sessionType = highSpeed ? SessionConfiguration.SESSION_HIGH_SPEED : SessionConfiguration.SESSION_REGULAR;
+         SessionConfiguration sessionConfig = new SessionConfiguration(sessionType, outputs, cameraExecutor, new CameraCaptureSession.StateCallback() {
+@@ -305,6 +344,7 @@ public class CameraCapture extends SurfaceCapture {
                  CameraManager cameraManager = ServiceManager.getCameraManager();
                  try {
                      CameraCharacteristics characteristics = cameraManager.getCameraCharacteristics(cameraId);
@@ -48,7 +422,18 @@ index 1aaeafa..119c624 100644
                      zoomRange = characteristics.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE);
                  } catch (CameraAccessException e) {
                      Ln.w("Could not get camera characteristics");
-@@ -327,9 +344,21 @@ public class CameraCapture extends SurfaceCapture {
+@@ -315,7 +355,9 @@ public class CameraCapture extends SurfaceCapture {
+                     requestBuilder.addTarget(captureSurface);
+ 
+                     if (fps > 0) {
+-                        requestBuilder.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, new Range<>(fps, fps));
++                        requestBuilder.set(
++                                CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE,
++                                selectTargetFpsRange(cameraCharacteristics, captureSize, fps, highSpeed));
+                     }
+                     if (initialTorch) {
+                         Ln.i("Turn camera torch on");
+@@ -327,9 +369,21 @@ public class CameraCapture extends SurfaceCapture {
                          requestBuilder.set(CaptureRequest.CONTROL_ZOOM_RATIO, zoom);
                      }
  
@@ -70,7 +455,7 @@ index 1aaeafa..119c624 100644
                  } catch (CameraAccessException e) {
                      Ln.e("Camera error", e);
                      disconnected.set(true);
-@@ -355,6 +384,10 @@ public class CameraCapture extends SurfaceCapture {
+@@ -355,6 +409,10 @@ public class CameraCapture extends SurfaceCapture {
  
      @Override
      public void stop() {
@@ -81,7 +466,76 @@ index 1aaeafa..119c624 100644
          cameraHandler.post(() -> {
              assertCameraThread();
              currentSession = null;
-@@ -528,4 +561,287 @@ public class CameraCapture extends SurfaceCapture {
+@@ -441,17 +499,68 @@ public class CameraCapture extends SurfaceCapture {
+         }
+     }
+ 
++    private static Range<Integer> selectTargetFpsRange(CameraCharacteristics characteristics, Size captureSize, int fps, boolean highSpeed) {
++        if (characteristics != null) {
++            Range<Integer>[] ranges = null;
++            if (highSpeed && captureSize != null) {
++                StreamConfigurationMap configs = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
++                if (configs != null) {
++                    try {
++                        ranges = configs.getHighSpeedVideoFpsRangesFor(
++                                new android.util.Size(captureSize.getWidth(), captureSize.getHeight()));
++                    } catch (Exception ignored) {
++                        ranges = configs.getHighSpeedVideoFpsRanges();
++                    }
++                }
++            } else {
++                ranges = characteristics.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
++            }
++            if (ranges != null) {
++                Range<Integer> upperMatch = null;
++                for (Range<Integer> r : ranges) {
++                    if (r.getLower() == fps && r.getUpper() == fps) {
++                        return r;
++                    }
++                    if (r.getUpper() == fps && upperMatch == null) {
++                        upperMatch = r;
++                    }
++                }
++                if (upperMatch != null) {
++                    return upperMatch;
++                }
++            }
++        }
++        return new Range<>(fps, fps);
++    }
++
+     @TargetApi(AndroidVersions.API_31_ANDROID_12)
+     private void setRepeatingRequest(CameraCaptureSession session, CaptureRequest request) throws CameraAccessException {
+         CameraCaptureSession.CaptureCallback callback = new CameraCaptureSession.CaptureCallback() {
++            private boolean anyCaptureCompleted;
++            private int consecutiveInitialFailures;
++
+             @Override
+             public void onCaptureStarted(CameraCaptureSession session, CaptureRequest request, long timestamp, long frameNumber) {
+                 // Called for each frame captured, do nothing
+             }
+ 
++            @Override
++            public void onCaptureCompleted(CameraCaptureSession session, CaptureRequest request, TotalCaptureResult result) {
++                anyCaptureCompleted = true;
++                consecutiveInitialFailures = 0;
++            }
++
+             @Override
+             public void onCaptureFailed(CameraCaptureSession session, CaptureRequest request, CaptureFailure failure) {
+                 Ln.w("Camera capture failed: frame " + failure.getFrameNumber());
++                if (!anyCaptureCompleted) {
++                    consecutiveInitialFailures++;
++                    if (consecutiveInitialFailures >= 15) {
++                        Ln.e("Camera failed to produce frames");
++                        disconnected.set(true);
++                        getCaptureControl().reset(CaptureControl.RESET_REASON_TERMINATED);
++                    }
++                }
+             }
+         };
+ 
+@@ -528,4 +637,287 @@ public class CameraCapture extends SurfaceCapture {
      private void assertCameraThread() {
          assert Thread.currentThread() == cameraThread;
      }

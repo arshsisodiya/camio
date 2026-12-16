@@ -185,10 +185,15 @@ function App() {
     }
 
     log(`Starting ${selectedCamera} @ ${selectedResolution} ${selectedFps}fps ${selectedQuality}${selectedRotation !== "0" ? ` (${selectedRotation}°)` : ""}${selectedMirror === "on" ? " mirrored" : ""}${selectedZoom !== "1x" ? ` ${selectedZoom}` : ""}...`);
+    const cam = cameras[selectedCamera];
+    const hsList = cam?.highSpeedFps?.[selectedResolution] ?? [];
+    const highSpeed = Boolean(cam && selectedFps && !cam.fps.includes(selectedFps) && hsList.includes(selectedFps));
+
     const result = await startStream({
       cameraId: selectedCamera,
       resolution: selectedResolution,
       fps: selectedFps,
+      highSpeed,
       serial: selectedDevice || undefined,
       rotation: selectedRotation,
       quality: selectedQuality,
@@ -255,7 +260,10 @@ function App() {
     ? [...PREFERRED_RESOLUTIONS.filter((r) => currentCamera.resolutions.includes(r)),
        ...currentCamera.resolutions.filter((r) => !PREFERRED_RESOLUTIONS.includes(r))]
     : [];
-  const fpsOptions: string[] = currentCamera ? currentCamera.fps : [];
+  const hsFps = currentCamera?.highSpeedFps?.[selectedResolution] ?? [];
+  const fpsOptions: string[] = currentCamera
+    ? Array.from(new Set([...currentCamera.fps, ...hsFps])).sort((a, b) => Number(a) - Number(b))
+    : [];
 
   const cameraFocusOrder: CameraFocus[] = ["device", "camera", "resolution", "fps", "rotation", "quality", "mirror", "zoom", "actions"];
   const connectFocusOrder: ConnectFocus[] = ["pair_ip", "pair_port", "pair_code", "conn_ip", "conn_port", "actions"];
@@ -417,7 +425,7 @@ function App() {
   const getCameraDisplay = () => {
     const cam = cameras[selectedCamera];
     if (!cam) return selectedCamera || "--";
-    return `${selectedCamera}: ${cam.facing}`;
+    return cam.label ? `${selectedCamera}: ${cam.facing} · ${cam.label}` : `${selectedCamera}: ${cam.facing}`;
   };
 
   const getResolutionDisplay = () => {

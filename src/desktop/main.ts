@@ -12,10 +12,16 @@ import {
   isRunning,
   getCurrentConfig,
   adbConnect,
+  adbConnectDetailed,
   adbPair,
   adbDisconnect,
   adbKillServer,
-  autoConnectWirelessDevices,
+  autoConnectWirelessDevicesAsync,
+  getLastConnection,
+  clearLastConnection,
+  startQrPairing,
+  getQrPairingStatus,
+  cancelQrPairing,
   getRuntimeInfo,
   isLiveEffectsOptions,
   isStartStreamOptions,
@@ -141,9 +147,9 @@ function createTray() {
 
 // IPC Handlers - expose utils to renderer
 function setupIPC() {
-  ipcMain.handle("get-devices", () => {
+  ipcMain.handle("get-devices", async () => {
     if (!suppressAutoConnect) {
-      autoConnectWirelessDevices();
+      await autoConnectWirelessDevicesAsync();
     }
     return getDevices();
   });
@@ -192,9 +198,36 @@ function setupIPC() {
     return adbConnect(ip, port);
   });
 
+  ipcMain.handle("adb-connect-detailed", (_event: Electron.IpcMainInvokeEvent, ip: string, port: string) => {
+    suppressAutoConnect = false;
+    return adbConnectDetailed(ip, port);
+  });
+
+  ipcMain.handle("get-last-connection", () => {
+    return getLastConnection();
+  });
+
+  ipcMain.handle("clear-last-connection", () => {
+    clearLastConnection();
+    return true;
+  });
+
   ipcMain.handle("adb-pair", (_event: Electron.IpcMainInvokeEvent, ip: string, port: string, code: string) => {
     suppressAutoConnect = false;
     return adbPair(ip, port, code);
+  });
+
+  ipcMain.handle("start-qr-pairing", () => {
+    suppressAutoConnect = false;
+    return startQrPairing();
+  });
+
+  ipcMain.handle("get-qr-pairing-status", () => {
+    return getQrPairingStatus();
+  });
+
+  ipcMain.handle("cancel-qr-pairing", () => {
+    return cancelQrPairing();
   });
 
   ipcMain.handle("adb-disconnect", () => {
@@ -231,6 +264,7 @@ app.on("window-all-closed", () => {
 });
 
 app.on("before-quit", () => {
+  cancelQrPairing();
   stopStream();
   adbDisconnect();
 });
