@@ -568,14 +568,117 @@ export function parseAdbDevices(output: string): Device[] {
 
       const modelMatch = line.match(/model:(\S+)/);
       const model = modelMatch ? modelMatch[1].replace(/_/g, " ") : undefined;
+      const isWifi = serial.includes(":") || serial.includes("_adb-tls-connect") || serial.includes("._adb");
       devices.push({
         serial,
         state,
-        type: serial.includes(":") ? "WiFi" : "USB",
+        type: isWifi ? "WiFi" : "USB",
         model,
       });
   }
   return devices;
+}
+
+export function parseTrackDevicesFrames(buf: Buffer): { frames: string[]; rest: Buffer } {
+  const frames: string[] = [];
+  let offset = 0;
+  while (buf.length - offset >= 4) {
+    const lenHex = buf.subarray(offset, offset + 4).toString("ascii");
+    if (!/^[0-9a-fA-F]{4}$/.test(lenHex)) {
+      return { frames, rest: Buffer.alloc(0) };
+    }
+    const len = Number.parseInt(lenHex, 16);
+    if (buf.length - offset < 4 + len) {
+      break;
+    }
+    frames.push(buf.subarray(offset + 4, offset + 4 + len).toString("utf-8"));
+    offset += 4 + len;
+  }
+  return { frames, rest: buf.subarray(offset) };
+}
+
+/** Watches `adb track-devices` and invokes `onChange` whenever connected devices change. */
+export function watchAdbDevices(onChange: (devices: Device[]) => void): () => void {
+  let stopped = false;
+  let child: ChildProcess | null = null;
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+  let lastSignature: string | null = null;
+
+  const scheduleEmit = (force = false) => {
+    if (stopped) return;
+    if (debounceTimer) clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => {
+      debounceTimer = null;
+      if (stopped) return;
+      const devices = getDevices();
+      const signature = devices.map((d) => `${d.serial}:${d.state}:${d.type}`).join("|");
+      if (!force && signature === lastSignature) return;
+      lastSignature = signature;
+      onChange(devices);
+    }, 60);
+  };
+
+  const startTracker = () => {
+    if (stopped) return;
+    const adbPath = resolveExecutable("adb");
+    let buffer: Buffer = Buffer.alloc(0);
+    let sawFirstFrame = false;
+
+    try {
+      child = spawn(adbPath, ["track-devices"], {
+        stdio: ["ignore", "pipe", "ignore"],
+        windowsHide: true,
+      });
+    } catch {
+      reconnectTimer = setTimeout(startTracker, 2000);
+      return;
+    }
+
+    child.stdout?.on("data", (chunk: Buffer | string) => {
+      const data = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
+      buffer = buffer.length === 0 ? data : Buffer.concat([buffer, data]);
+      const parsed = parseTrackDevicesFrames(buffer);
+      buffer = parsed.rest;
+      if (parsed.frames.length > 0) {
+        const force = sawFirstFrame;
+        sawFirstFrame = true;
+        scheduleEmit(force);
+      }
+    });
+
+    const scheduleRestart = (delayMs: number) => {
+      child = null;
+      if (stopped) return;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      reconnectTimer = setTimeout(startTracker, delayMs);
+    };
+
+    child.on("error", () => scheduleRestart(2000));
+    child.on("exit", () => scheduleRestart(1000));
+  };
+
+  startTracker();
+
+  return () => {
+    stopped = true;
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+    if (debounceTimer) {
+      clearTimeout(debounceTimer);
+      debounceTimer = null;
+    }
+    if (child && !child.killed) {
+      try {
+        child.kill();
+      } catch {
+        // Ignore cleanup errors.
+      }
+    }
+    child = null;
+  };
 }
 
 function formatCameraLensLabel(cam: Camera): string | undefined {

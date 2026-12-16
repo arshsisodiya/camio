@@ -28,6 +28,7 @@ import {
   parseMdnsAdbPairingServices,
   parseMdnsPairingPacket,
   parseMdnsServicePacketDetails,
+  parseTrackDevicesFrames,
   parseZoomFactor,
   resolveExecutable,
   restartStream,
@@ -65,15 +66,27 @@ test("parses USB, Wi-Fi, and unauthorized ADB devices", () => {
     "List of devices attached",
     "abc123 device product:test model:OnePlus_7T transport_id:1",
     "192.168.1.8:37123 device product:test model:Vivo_T4x transport_id:2",
-    "blocked unauthorized usb:1-1 transport_id:3",
+    "adb-123456-xyz._adb-tls-connect._tcp device product:test model:Pixel_8 transport_id:3",
+    "blocked unauthorized usb:1-1 transport_id:4",
     "",
   ].join("\r\n"));
 
   assert.deepEqual(devices, [
     { serial: "abc123", state: "device", type: "USB", model: "OnePlus 7T" },
     { serial: "192.168.1.8:37123", state: "device", type: "WiFi", model: "Vivo T4x" },
+    { serial: "adb-123456-xyz._adb-tls-connect._tcp", state: "device", type: "WiFi", model: "Pixel 8" },
     { serial: "blocked", state: "unauthorized", type: "USB", model: undefined },
   ]);
+});
+
+test("parses adb track-devices length-prefixed frames", () => {
+  const payload = "abc123\tdevice\n";
+  const lenHex = payload.length.toString(16).padStart(4, "0");
+  const chunk = Buffer.from(`${lenHex}${payload}00000008part`, "utf-8");
+
+  const parsed = parseTrackDevicesFrames(chunk);
+  assert.deepEqual(parsed.frames, [payload, ""]);
+  assert.equal(parsed.rest.toString("utf-8"), "0008part");
 });
 
 test("parses scrcpy 4.1 camera FPS braces", () => {

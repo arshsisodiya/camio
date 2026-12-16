@@ -17,6 +17,7 @@ import {
   getQrPairingStatus,
   cancelQrPairing,
   isStartStreamOptions,
+  watchAdbDevices,
 } from "../utils";
 
 const PORT = 3847;
@@ -67,6 +68,35 @@ async function handleRequest(req: Request): Promise<Response> {
     if (apiPath === "/devices" && method === "GET") {
       const devices = getDevices();
       return jsonResponse({ devices });
+    }
+
+    // GET /api/devices/stream - SSE stream for instant device changes
+    if (apiPath === "/devices/stream" && method === "GET") {
+      let stopWatcher: (() => void) | null = null;
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream({
+        start(controller) {
+          stopWatcher = watchAdbDevices((devices) => {
+            try {
+              controller.enqueue(encoder.encode(`data: ${JSON.stringify({ devices })}\n\n`));
+            } catch {
+              stopWatcher?.();
+              stopWatcher = null;
+            }
+          });
+        },
+        cancel() {
+          stopWatcher?.();
+          stopWatcher = null;
+        },
+      });
+      return new Response(stream, {
+        headers: {
+          "Content-Type": "text/event-stream",
+          "Cache-Control": "no-cache",
+          "Connection": "keep-alive",
+        },
+      });
     }
 
     // GET /api/cameras?serial=... - Get camera info for device

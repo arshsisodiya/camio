@@ -66,6 +66,11 @@ contextBridge.exposeInMainWorld("electronAPI", {
     ipcRenderer.on("fx-preview-frame", listener);
     return () => ipcRenderer.removeListener("fx-preview-frame", listener);
   },
+  onDevicesChanged: (callback: (devices: Array<{ serial: string; state: string; type: "WiFi" | "USB"; model?: string; battery?: number; charging?: boolean }>) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, devices: Array<{ serial: string; state: string; type: "WiFi" | "USB"; model?: string; battery?: number; charging?: boolean }>) => callback(devices);
+    ipcRenderer.on("devices-changed", listener);
+    return () => ipcRenderer.removeListener("devices-changed", listener);
+  },
 });
 
 declare global {
@@ -100,6 +105,7 @@ declare global {
       startFxPreview: () => Promise<boolean>;
       stopFxPreview: () => Promise<boolean>;
       onFxPreviewFrame: (callback: (frame: { width: number; height: number; data: Uint8Array }) => void) => () => void;
+      onDevicesChanged: (callback: (devices: Array<{ serial: string; state: string; type: "WiFi" | "USB"; model?: string; battery?: number; charging?: boolean }>) => void) => () => void;
       startStream: (options: {
         cameraId: string;
         resolution: string;

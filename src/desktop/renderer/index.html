@@ -558,6 +558,42 @@
       background: rgba(59, 130, 246, 0.1);
       color: #93c5fd;
     }
+    .status-banner.success {
+      border-color: rgba(34, 197, 94, 0.35);
+      background: rgba(34, 197, 94, 0.1);
+      color: #86efac;
+    }
+    .connection-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+    .connection-badge.usb {
+      background: rgba(34, 197, 94, 0.14);
+      color: #86efac;
+      border-color: rgba(34, 197, 94, 0.3);
+    }
+    .connection-badge.wifi {
+      background: rgba(59, 130, 246, 0.14);
+      color: #93c5fd;
+      border-color: rgba(59, 130, 246, 0.3);
+    }
+    .connection-badge.warning {
+      background: rgba(245, 158, 11, 0.14);
+      color: #fcd34d;
+      border-color: rgba(245, 158, 11, 0.3);
+    }
+    .connection-badge.error {
+      background: rgba(239, 68, 68, 0.14);
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.3);
+    }
     .status-banner-title {
       font-weight: 600;
       margin-bottom: 4px;
@@ -693,6 +729,7 @@
           <div class="card">
             <div class="card-header">
               <div class="section-title">📱 Device</div>
+              <span id="deviceConnectionBadge" class="connection-badge hidden"></span>
             </div>
             <div class="field">
               <div class="field-row">
@@ -882,6 +919,8 @@
         </div>
 
         <div class="panel" id="connect-panel">
+          <div id="connectUsbStatusBanner" class="status-banner success hidden" style="margin-top:0;margin-bottom:12px;"></div>
+
           <div class="card">
             <div class="card-header">
               <div class="section-title">🔗 Pair Device</div>
@@ -927,7 +966,7 @@
             </div>
           </div>
 
-          <div class="card">
+          <div class="card" id="wirelessConnectCard">
             <div class="card-header">
               <div class="section-title">📶 Wireless Connect</div>
             </div>
@@ -1271,6 +1310,37 @@
       return `Device is ${state}. Ensure USB Debugging is enabled and approved on your phone.`;
     }
 
+    function updateDeviceConnectionBadge(devices) {
+      const badge = document.getElementById('deviceConnectionBadge');
+      if (!badge) return;
+      const selectedSerial = document.getElementById('deviceSelect').value;
+      const selectedDevice = devices.find(d => d.serial === selectedSerial) || devices[0];
+      if (!selectedDevice) {
+        badge.className = 'connection-badge hidden';
+        badge.textContent = '';
+        return;
+      }
+      if (selectedDevice.state === 'device') {
+        if (selectedDevice.type === 'WiFi') {
+          badge.className = 'connection-badge wifi';
+          badge.textContent = '📶 Wireless ADB';
+        } else {
+          badge.className = 'connection-badge usb';
+          badge.textContent = '🔌 USB';
+        }
+        return;
+      }
+      if (selectedDevice.state === 'no permissions') {
+        badge.className = 'connection-badge error';
+        badge.textContent = '🚫 No Permissions';
+        return;
+      }
+      badge.className = 'connection-badge warning';
+      badge.textContent = selectedDevice.state === 'unauthorized'
+        ? '🔒 Unauthorized'
+        : `🔌 ${selectedDevice.state}`;
+    }
+
     function renderCameraConnectionState(devices) {
       const banner = document.getElementById('deviceStatusBanner');
       const quickCard = document.getElementById('homeQuickConnectCard');
@@ -1279,6 +1349,7 @@
       banner.className = 'status-banner hidden';
       banner.innerHTML = '';
       quickCard.classList.add('hidden');
+      updateDeviceConnectionBadge(devices);
 
       if (!adbAvailable) {
         banner.className = 'status-banner error';
@@ -1353,7 +1424,8 @@
         `;
       }
 
-      if (lastConnection && lastConnection.ip && lastConnection.port) {
+      const hasUsbDevice = authorized.some(d => d.type === 'USB');
+      if (!hasUsbDevice && lastConnection && lastConnection.ip && lastConnection.port) {
         const target = `${lastConnection.ip}:${lastConnection.port}`;
         const alreadyConnected = authorized.some(d => d.serial === target);
         if (!alreadyConnected) {
@@ -1373,9 +1445,41 @@
     }
 
     function renderSavedConnectionUi() {
+      const usbBanner = document.getElementById('connectUsbStatusBanner');
+      const wirelessCard = document.getElementById('wirelessConnectCard');
+      const disconnectBtn = document.getElementById('disconnectBtn');
+      const endDebuggingBtn = document.getElementById('endDebuggingBtn');
       const card = document.getElementById('savedConnectCard');
       const manualBox = document.getElementById('manualConnectBox');
       const cancelBtn = document.getElementById('cancelEditConnectBtn');
+
+      const authorized = latestDevices.filter(d => d.state === 'device');
+      const usbDevices = authorized.filter(d => d.type === 'USB');
+      const wifiDevices = authorized.filter(d => d.type === 'WiFi');
+      const hasUsbDevice = usbDevices.length > 0;
+      const hasWifiDevice = wifiDevices.length > 0;
+
+      if (disconnectBtn && endDebuggingBtn) {
+        disconnectBtn.classList.toggle('hidden', !hasWifiDevice);
+        endDebuggingBtn.style.gridColumn = hasWifiDevice ? '' : '1 / -1';
+      }
+
+      if (hasUsbDevice) {
+        const usbNames = usbDevices.map(d => d.model || d.serial).join(', ');
+        if (usbBanner) {
+          usbBanner.className = 'status-banner success';
+          usbBanner.innerHTML = '<div class="status-banner-title">🔌 Connected via USB</div><div><strong id="connectUsbDeviceNames"></strong> is connected over USB. Wireless connection is not needed.</div>';
+          document.getElementById('connectUsbDeviceNames').textContent = usbNames;
+        }
+        if (wirelessCard) wirelessCard.classList.add('hidden');
+        return;
+      }
+
+      if (usbBanner) {
+        usbBanner.className = 'status-banner hidden';
+        usbBanner.innerHTML = '';
+      }
+      if (wirelessCard) wirelessCard.classList.remove('hidden');
 
       if (lastConnection && lastConnection.ip && lastConnection.port && !manualConnectEditing) {
         const target = `${lastConnection.ip}:${lastConnection.port}`;
@@ -1414,6 +1518,65 @@
       renderSavedConnectionUi();
     }
 
+    function resetCameraOptions() {
+      cameras = {};
+      document.getElementById('cameraSelect').innerHTML = '<option value="">Detect first...</option>';
+      document.getElementById('resolutionSelect').innerHTML = '<option value="">-</option>';
+      document.getElementById('fpsSelect').innerHTML = '<option value="">-</option>';
+    }
+
+    function applyDevicesList(devices, { preferredSerial = null, autoDetect = false } = {}) {
+      const sel = document.getElementById('deviceSelect');
+      const prevSerial = sel.value;
+      const prevAuthorized = latestDevices.some(d => d.serial === prevSerial && d.state === 'device');
+      latestDevices = devices;
+
+      sel.innerHTML = '<option value="">Select device...</option>';
+      if (!devices.length) {
+        sel.innerHTML = '<option value="">No devices connected</option>';
+        if (prevSerial) resetCameraOptions();
+        renderCameraConnectionState([]);
+        renderSavedConnectionUi();
+        return false;
+      }
+
+      devices.forEach(d => {
+        const opt = document.createElement('option');
+        opt.value = d.serial;
+        const name = d.model || d.serial;
+        const batteryInfo = d.battery !== undefined
+          ? ` [${d.battery}%${d.charging ? '⚡' : ''}]`
+          : '';
+        const stateTag = d.state !== 'device' ? ` (${d.state})` : '';
+        const connLabel = d.type === 'WiFi' ? 'Wireless ADB' : 'USB';
+        opt.textContent = `${d.type === 'WiFi' ? '📶' : '🔌'} ${name} (${connLabel})${batteryInfo}${stateTag}`;
+        sel.appendChild(opt);
+      });
+
+      const authorizedDevices = devices.filter(d => d.state === 'device');
+      if (preferredSerial && devices.some(d => d.serial === preferredSerial && d.state === 'device')) {
+        sel.value = preferredSerial;
+      } else if (prevSerial && devices.some(d => d.serial === prevSerial)) {
+        sel.value = prevSerial;
+      } else if (devices.length === 1) {
+        sel.value = devices[0].serial;
+      } else if (authorizedDevices.length >= 1) {
+        sel.value = authorizedDevices[0].serial;
+      }
+
+      const selectedDevice = devices.find(d => d.serial === sel.value);
+      const selectedAuthorized = Boolean(selectedDevice && selectedDevice.state === 'device');
+      if (prevAuthorized && (!selectedDevice || sel.value !== prevSerial || !selectedAuthorized)) {
+        resetCameraOptions();
+      }
+
+      renderCameraConnectionState(devices);
+      renderSavedConnectionUi();
+
+      const shouldDetect = selectedAuthorized && (autoDetect || !prevAuthorized || sel.value !== prevSerial);
+      return shouldDetect;
+    }
+
     async function refreshDevices(preferredSerial) {
       if (refreshDevicesPromise) return refreshDevicesPromise;
       refreshDevicesPromise = (async () => {
@@ -1421,9 +1584,8 @@
         const btn = document.getElementById('refreshDevicesBtn');
         btn.innerHTML = '<span class="loader"></span>';
         btn.disabled = true;
-        sel.innerHTML = '<option value="">Loading...</option>';
         sel.disabled = true;
-        let selectedAuthorized = false;
+        let shouldDetect = false;
         try {
           if (runtimeInfo && !runtimeInfo.dependencies.adb.available) {
             latestDevices = [];
@@ -1433,41 +1595,11 @@
             return;
           }
           const devices = await api.getDevices();
-          latestDevices = devices;
           if (api.getLastConnection) {
             const refreshedLast = await api.getLastConnection();
             if (refreshedLast) lastConnection = refreshedLast;
           }
-          sel.innerHTML = '<option value="">Select device...</option>';
-          if (!devices.length) {
-            sel.innerHTML = '<option value="">No devices connected</option>';
-            renderCameraConnectionState([]);
-            renderSavedConnectionUi();
-            return;
-          }
-          devices.forEach(d => {
-            const opt = document.createElement('option');
-            opt.value = d.serial;
-            const name = d.model || d.serial;
-            const batteryInfo = d.battery !== undefined 
-              ? ` [${d.battery}%${d.charging ? '⚡' : ''}]` 
-              : '';
-            const stateTag = d.state !== 'device' ? ` (${d.state})` : '';
-            opt.textContent = `${d.type === 'WiFi' ? '📶' : '🔌'} ${name}${batteryInfo}${stateTag}`;
-            sel.appendChild(opt);
-          });
-          const authorizedDevices = devices.filter(d => d.state === 'device');
-          if (preferredSerial && devices.some(d => d.serial === preferredSerial && d.state === 'device')) {
-            sel.value = preferredSerial;
-          } else if (devices.length === 1) {
-            sel.value = devices[0].serial;
-          } else if (authorizedDevices.length >= 1) {
-            sel.value = authorizedDevices[0].serial;
-          }
-          const selectedDevice = devices.find(d => d.serial === sel.value);
-          selectedAuthorized = Boolean(selectedDevice && selectedDevice.state === 'device');
-          renderCameraConnectionState(devices);
-          renderSavedConnectionUi();
+          shouldDetect = applyDevicesList(devices, { preferredSerial, autoDetect: true });
         } catch (e) {
           latestDevices = [];
           sel.innerHTML = '<option value="">Error</option>';
@@ -1478,7 +1610,7 @@
           sel.disabled = false;
           refreshDevicesPromise = null;
         }
-        if (selectedAuthorized) {
+        if (shouldDetect) {
           await detectCameras();
         }
       })();
@@ -2174,6 +2306,14 @@
           showMessage('cameraMessage', 'OBS Studio was not found in a standard install location.', true);
         }
       }
+      if (api.onDevicesChanged) {
+        api.onDevicesChanged((devices) => {
+          const shouldDetect = applyDevicesList(devices);
+          if (shouldDetect) {
+            void detectCameras();
+          }
+        });
+      }
       await refreshStatus();
       await refreshDevices();
     }
@@ -2181,6 +2321,7 @@
     // Initialize
     document.getElementById('deviceSelect').addEventListener('change', () => {
       const serial = document.getElementById('deviceSelect').value;
+      updateDeviceConnectionBadge(latestDevices);
       if (serial) void detectCameras();
     });
     document.getElementById('resolutionSelect').addEventListener('change', () => {

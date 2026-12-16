@@ -28,6 +28,7 @@ import {
   getFxPreviewSocketPath,
   isLiveEffectsOptions,
   isStartStreamOptions,
+  watchAdbDevices,
 } from "../utils.js";
 
 // ESM polyfill for __dirname
@@ -37,6 +38,7 @@ const __dirname = dirname(__filename);
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let suppressAutoConnect = false;
+let stopDeviceWatcher: (() => void) | null = null;
 
 const isDev = process.env.NODE_ENV === "development";
 
@@ -323,6 +325,11 @@ app.whenReady().then(() => {
   setupIPC();
   createWindow();
   createTray();
+  stopDeviceWatcher = watchAdbDevices((devices) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("devices-changed", devices);
+    }
+  });
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {
@@ -338,6 +345,10 @@ app.on("window-all-closed", () => {
 });
 
 app.on("before-quit", () => {
+  if (stopDeviceWatcher) {
+    stopDeviceWatcher();
+    stopDeviceWatcher = null;
+  }
   stopFxPreviewClient();
   cancelQrPairing();
   stopStream();
