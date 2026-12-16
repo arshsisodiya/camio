@@ -149,6 +149,8 @@ export interface CameraHardwareCaps {
   hdrAvail?: boolean;
   stabAvail?: boolean;
   flashAvail?: boolean;
+  afRegionsAvail?: boolean;
+  aeRegionsAvail?: boolean;
   zoomMin?: number;
   zoomMax?: number;
   afMode?: number;
@@ -161,6 +163,8 @@ export interface CameraHardwareCaps {
   stab?: boolean;
   torch?: boolean;
   zoom?: number;
+  meteringX?: number;
+  meteringY?: number;
 }
 
 export type StartStreamResult =
@@ -1913,12 +1917,21 @@ const ALLOWED_CAMERA_COMMANDS = new Set([
   "STAB",
   "TORCH",
   "ZOOM",
+  "TAP_FOCUS",
+  "METERING_RESET",
 ]);
 
 export function isValidCameraControlCommand(cmd: string, arg?: string): boolean {
   if (!ALLOWED_CAMERA_COMMANDS.has(cmd)) return false;
-  if (cmd === "CAPS" || cmd === "FOCUS_TRIGGER") return true;
+  if (cmd === "CAPS" || cmd === "FOCUS_TRIGGER" || cmd === "METERING_RESET") return true;
   if (arg === undefined) return false;
+  if (cmd === "TAP_FOCUS") {
+    const parts = arg.trim().split(/\s+/);
+    if (parts.length !== 2) return false;
+    const x = Number(parts[0]);
+    const y = Number(parts[1]);
+    return Number.isFinite(x) && Number.isFinite(y) && x >= 0 && x <= 1 && y >= 0 && y <= 1;
+  }
   if (cmd === "AF_MODE") return ["continuous", "auto", "manual"].includes(arg);
   if (cmd === "FOCUS_LOCK" || cmd === "AE_LOCK" || cmd === "AWB_LOCK" || cmd === "HDR" || cmd === "STAB" || cmd === "TORCH") {
     return arg === "0" || arg === "1" || arg === "true" || arg === "false";

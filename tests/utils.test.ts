@@ -432,3 +432,13 @@ test("parses no-permissions USB debugging state and validates adbConnectDetailed
   assert.equal(badPort.success, false);
   assert.match(badPort.error ?? "", /valid port/i);
 });
+
+test("validates TAP_FOCUS and METERING_RESET camera control commands", () => {
+  assert.equal(isValidCameraControlCommand("TAP_FOCUS", "0.5 0.5"), true);
+  assert.equal(isValidCameraControlCommand("TAP_FOCUS", "0 1"), true);
+  assert.equal(isValidCameraControlCommand("TAP_FOCUS", "1.2 0.5"), false);
+  assert.equal(isValidCameraControlCommand("TAP_FOCUS", "-0.1 0.5"), false);
+  assert.equal(isValidCameraControlCommand("TAP_FOCUS", "0.5"), false);
+  assert.equal(isValidCameraControlCommand("TAP_FOCUS"), false);
+  assert.equal(isValidCameraControlCommand("METERING_RESET"), true);
+});

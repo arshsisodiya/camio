@@ -288,14 +288,15 @@ index 4f4605e..979faec 100644
          DecimalFormat format = new DecimalFormat("#.##");
          return "[" + format.format(range.getLower()) + ", " + format.format(range.getUpper()) + "]";
 diff --git a/server/src/main/java/com/genymobile/scrcpy/video/CameraCapture.java b/server/src/main/java/com/genymobile/scrcpy/video/CameraCapture.java
-index 1aaeafa..8b17d6d 100644
+index 1aaeafa..c64c9de 100644
 --- a/server/src/main/java/com/genymobile/scrcpy/video/CameraCapture.java
 +++ b/server/src/main/java/com/genymobile/scrcpy/video/CameraCapture.java
-@@ -25,10 +25,12 @@ import android.hardware.camera2.CameraDevice;
+@@ -25,10 +25,13 @@ import android.hardware.camera2.CameraDevice;
  import android.hardware.camera2.CameraManager;
  import android.hardware.camera2.CaptureFailure;
  import android.hardware.camera2.CaptureRequest;
 +import android.hardware.camera2.TotalCaptureResult;
++import android.hardware.camera2.params.MeteringRectangle;
  import android.hardware.camera2.params.OutputConfiguration;
  import android.hardware.camera2.params.SessionConfiguration;
  import android.hardware.camera2.params.StreamConfigurationMap;
@@ -304,7 +305,7 @@ index 1aaeafa..8b17d6d 100644
  import android.os.Handler;
  import android.os.HandlerThread;
  import android.util.Range;
-@@ -66,14 +68,30 @@ public class CameraCapture extends SurfaceCapture {
+@@ -66,14 +69,32 @@ public class CameraCapture extends SurfaceCapture {
      private final Orientation captureOrientation;
      private final float angle;
      private final boolean initialTorch;
@@ -332,10 +333,12 @@ index 1aaeafa..8b17d6d 100644
 +    private boolean currentHdr;
 +    private boolean currentStab;
 +    private boolean currentTorch;
++    private float meteringX = -1.0f;
++    private float meteringY = -1.0f;
  
      private AffineMatrix transform;
      private OpenGLRunner glRunner;
-@@ -102,7 +120,9 @@ public class CameraCapture extends SurfaceCapture {
+@@ -102,7 +123,9 @@ public class CameraCapture extends SurfaceCapture {
          assert captureOrientation != null;
          this.angle = options.getAngle();
          this.initialTorch = options.getCameraTorch();
@@ -345,7 +348,7 @@ index 1aaeafa..8b17d6d 100644
      }
  
      @Override
-@@ -120,8 +140,22 @@ public class CameraCapture extends SurfaceCapture {
+@@ -120,8 +143,22 @@ public class CameraCapture extends SurfaceCapture {
                  throw new ConfigurationException("No matching camera found");
              }
  
@@ -370,7 +373,7 @@ index 1aaeafa..8b17d6d 100644
          } catch (CameraAccessException | InterruptedException e) {
              throw new IOException(e);
          }
-@@ -164,25 +198,27 @@ public class CameraCapture extends SurfaceCapture {
+@@ -164,25 +201,27 @@ public class CameraCapture extends SurfaceCapture {
      private static String selectCamera(String explicitCameraId, CameraFacing cameraFacing) throws CameraAccessException, ConfigurationException {
          CameraManager cameraManager = ServiceManager.getCameraManager();
  
@@ -404,7 +407,7 @@ index 1aaeafa..8b17d6d 100644
                  return cameraId;
              }
          }
-@@ -291,6 +327,9 @@ public class CameraCapture extends SurfaceCapture {
+@@ -291,6 +330,9 @@ public class CameraCapture extends SurfaceCapture {
  
          Surface captureSurface = surface;
          OutputConfiguration outputConfig = new OutputConfiguration(captureSurface);
@@ -414,7 +417,7 @@ index 1aaeafa..8b17d6d 100644
          List<OutputConfiguration> outputs = Collections.singletonList(outputConfig);
          int sessionType = highSpeed ? SessionConfiguration.SESSION_HIGH_SPEED : SessionConfiguration.SESSION_REGULAR;
          SessionConfiguration sessionConfig = new SessionConfiguration(sessionType, outputs, cameraExecutor, new CameraCaptureSession.StateCallback() {
-@@ -305,6 +344,7 @@ public class CameraCapture extends SurfaceCapture {
+@@ -305,6 +347,7 @@ public class CameraCapture extends SurfaceCapture {
                  CameraManager cameraManager = ServiceManager.getCameraManager();
                  try {
                      CameraCharacteristics characteristics = cameraManager.getCameraCharacteristics(cameraId);
@@ -422,7 +425,7 @@ index 1aaeafa..8b17d6d 100644
                      zoomRange = characteristics.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE);
                  } catch (CameraAccessException e) {
                      Ln.w("Could not get camera characteristics");
-@@ -315,7 +355,9 @@ public class CameraCapture extends SurfaceCapture {
+@@ -315,7 +358,9 @@ public class CameraCapture extends SurfaceCapture {
                      requestBuilder.addTarget(captureSurface);
  
                      if (fps > 0) {
@@ -433,7 +436,7 @@ index 1aaeafa..8b17d6d 100644
                      }
                      if (initialTorch) {
                          Ln.i("Turn camera torch on");
-@@ -327,9 +369,21 @@ public class CameraCapture extends SurfaceCapture {
+@@ -327,9 +372,21 @@ public class CameraCapture extends SurfaceCapture {
                          requestBuilder.set(CaptureRequest.CONTROL_ZOOM_RATIO, zoom);
                      }
  
@@ -455,7 +458,7 @@ index 1aaeafa..8b17d6d 100644
                  } catch (CameraAccessException e) {
                      Ln.e("Camera error", e);
                      disconnected.set(true);
-@@ -355,6 +409,10 @@ public class CameraCapture extends SurfaceCapture {
+@@ -355,6 +412,10 @@ public class CameraCapture extends SurfaceCapture {
  
      @Override
      public void stop() {
@@ -466,7 +469,7 @@ index 1aaeafa..8b17d6d 100644
          cameraHandler.post(() -> {
              assertCameraThread();
              currentSession = null;
-@@ -441,17 +499,68 @@ public class CameraCapture extends SurfaceCapture {
+@@ -441,17 +502,68 @@ public class CameraCapture extends SurfaceCapture {
          }
      }
  
@@ -535,7 +538,7 @@ index 1aaeafa..8b17d6d 100644
              }
          };
  
-@@ -528,4 +637,287 @@ public class CameraCapture extends SurfaceCapture {
+@@ -528,4 +640,383 @@ public class CameraCapture extends SurfaceCapture {
      private void assertCameraThread() {
          assert Thread.currentThread() == cameraThread;
      }
@@ -584,6 +587,10 @@ index 1aaeafa..8b17d6d 100644
 +                : new int[0];
 +        boolean hdrAvail = CameraCaptureCtrl.containsInt(sceneModes, CaptureRequest.CONTROL_SCENE_MODE_HDR);
 +        boolean stabAvail = CameraCaptureCtrl.containsInt(stabModes, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON);
++        Integer maxAfRegObj = chars != null ? chars.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AF) : null;
++        Integer maxAeRegObj = chars != null ? chars.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE) : null;
++        boolean afRegionsAvail = maxAfRegObj != null && maxAfRegObj > 0;
++        boolean aeRegionsAvail = maxAeRegObj != null && maxAeRegObj > 0;
 +        float zMin = zoomRange != null ? zoomRange.getLower() : 1.0f;
 +        float zMax = zoomRange != null ? zoomRange.getUpper() : 1.0f;
 +
@@ -591,8 +598,10 @@ index 1aaeafa..8b17d6d 100644
 +                java.util.Locale.US,
 +                "{\"ok\":true,\"cameraId\":\"%s\",\"afModes\":%s,\"minFocusDist\":%.4f,\"aeMin\":%d,\"aeMax\":%d,"
 +                        + "\"aeLockAvail\":%s,\"awbLockAvail\":%s,\"hdrAvail\":%s,\"stabAvail\":%s,\"flashAvail\":%s,"
++                        + "\"afRegionsAvail\":%s,\"aeRegionsAvail\":%s,"
 +                        + "\"zoomMin\":%.4f,\"zoomMax\":%.4f,\"afMode\":%d,\"focusLocked\":%s,\"focusDist\":%.4f,"
-+                        + "\"ev\":%d,\"aeLock\":%s,\"awbLock\":%s,\"hdr\":%s,\"stab\":%s,\"torch\":%s,\"zoom\":%.4f}",
++                        + "\"ev\":%d,\"aeLock\":%s,\"awbLock\":%s,\"hdr\":%s,\"stab\":%s,\"torch\":%s,\"zoom\":%.4f,"
++                        + "\"meteringX\":%.4f,\"meteringY\":%.4f}",
 +                cameraId != null ? cameraId : "",
 +                CameraCaptureCtrl.intArrayJson(afModes),
 +                minFocusDist,
@@ -603,6 +612,8 @@ index 1aaeafa..8b17d6d 100644
 +                hdrAvail,
 +                stabAvail,
 +                Boolean.TRUE.equals(flashObj),
++                afRegionsAvail,
++                aeRegionsAvail,
 +                zMin,
 +                zMax,
 +                currentAfMode,
@@ -614,7 +625,9 @@ index 1aaeafa..8b17d6d 100644
 +                currentHdr,
 +                currentStab,
 +                currentTorch,
-+                zoom
++                zoom,
++                meteringX,
++                meteringY
 +        );
 +    }
 +
@@ -794,6 +807,92 @@ index 1aaeafa..8b17d6d 100644
 +                    zoom = z;
 +                    requestBuilder.set(CaptureRequest.CONTROL_ZOOM_RATIO, z);
 +                    setRepeatingRequest(currentSession, requestBuilder.build());
++                    return buildCapsJson();
++                }
++                case "TAP_FOCUS": {
++                    String[] coords = arg.split("\\s+");
++                    if (coords.length < 2) {
++                        return "{\"ok\":false,\"error\":\"invalid_tap_coords\"}";
++                    }
++                    float nx = Math.max(0.0f, Math.min(1.0f, Float.parseFloat(coords[0])));
++                    float ny = Math.max(0.0f, Math.min(1.0f, Float.parseFloat(coords[1])));
++                    Rect activeArray = cameraCharacteristics != null
++                            ? cameraCharacteristics.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
++                            : null;
++                    if (activeArray == null || activeArray.width() <= 0 || activeArray.height() <= 0) {
++                        return "{\"ok\":false,\"error\":\"active_array_unavailable\"}";
++                    }
++                    Integer maxAfRegObj = cameraCharacteristics.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AF);
++                    Integer maxAeRegObj = cameraCharacteristics.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE);
++                    int maxAfRegions = maxAfRegObj != null ? maxAfRegObj : 0;
++                    int maxAeRegions = maxAeRegObj != null ? maxAeRegObj : 0;
++                    if (maxAfRegions <= 0 && maxAeRegions <= 0) {
++                        return "{\"ok\":false,\"error\":\"metering_regions_unsupported\"}";
++                    }
++                    float effZoom = zoom > 1.0f ? zoom : 1.0f;
++                    float sensorX = Math.max(0.0f, Math.min(1.0f, 0.5f + (nx - 0.5f) / effZoom));
++                    float sensorY = Math.max(0.0f, Math.min(1.0f, 0.5f + (ny - 0.5f) / effZoom));
++                    int arrW = activeArray.width();
++                    int arrH = activeArray.height();
++                    int boxW = Math.max(2, Math.min(arrW, arrW / 8));
++                    int boxH = Math.max(2, Math.min(arrH, arrH / 8));
++                    int cx = activeArray.left + Math.round(sensorX * (arrW - 1));
++                    int cy = activeArray.top + Math.round(sensorY * (arrH - 1));
++                    int left = Math.max(activeArray.left, Math.min(activeArray.right - boxW, cx - boxW / 2));
++                    int top = Math.max(activeArray.top, Math.min(activeArray.bottom - boxH, cy - boxH / 2));
++                    MeteringRectangle rect = new MeteringRectangle(left, top, boxW, boxH, MeteringRectangle.METERING_WEIGHT_MAX);
++                    MeteringRectangle[] regions = new MeteringRectangle[]{rect};
++                    if (maxAfRegions > 0) {
++                        requestBuilder.set(CaptureRequest.CONTROL_AF_REGIONS, regions);
++                    }
++                    if (maxAeRegions > 0) {
++                        requestBuilder.set(CaptureRequest.CONTROL_AE_REGIONS, regions);
++                    }
++                    meteringX = nx;
++                    meteringY = ny;
++                    if (maxAfRegions > 0 && CameraCaptureCtrl.containsInt(afModes, CaptureRequest.CONTROL_AF_MODE_AUTO)) {
++                        currentAfMode = CaptureRequest.CONTROL_AF_MODE_AUTO;
++                        focusLocked = true;
++                        requestBuilder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_AUTO);
++                        requestBuilder.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_IDLE);
++                        setRepeatingRequest(currentSession, requestBuilder.build());
++                        triggerOneShotAf();
++                    } else {
++                        setRepeatingRequest(currentSession, requestBuilder.build());
++                    }
++                    return buildCapsJson();
++                }
++                case "METERING_RESET": {
++                    Integer maxAfRegObj = cameraCharacteristics != null
++                            ? cameraCharacteristics.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AF)
++                            : null;
++                    Integer maxAeRegObj = cameraCharacteristics != null
++                            ? cameraCharacteristics.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE)
++                            : null;
++                    MeteringRectangle[] resetRegions = new MeteringRectangle[]{
++                            new MeteringRectangle(0, 0, 0, 0, MeteringRectangle.METERING_WEIGHT_DONT_CARE)
++                    };
++                    if (maxAfRegObj != null && maxAfRegObj > 0) {
++                        requestBuilder.set(CaptureRequest.CONTROL_AF_REGIONS, resetRegions);
++                    }
++                    if (maxAeRegObj != null && maxAeRegObj > 0) {
++                        requestBuilder.set(CaptureRequest.CONTROL_AE_REGIONS, resetRegions);
++                    }
++                    meteringX = -1.0f;
++                    meteringY = -1.0f;
++                    int contMode = CameraCaptureCtrl.containsInt(afModes, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
++                            ? CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO
++                            : CaptureRequest.CONTROL_AF_MODE_AUTO;
++                    if (CameraCaptureCtrl.containsInt(afModes, contMode)) {
++                        currentAfMode = contMode;
++                        requestBuilder.set(CaptureRequest.CONTROL_AF_MODE, contMode);
++                        requestBuilder.set(CaptureRequest.CONTROL_AF_TRIGGER, CaptureRequest.CONTROL_AF_TRIGGER_IDLE);
++                        setRepeatingRequest(currentSession, requestBuilder.build());
++                        cancelAfTrigger();
++                    } else {
++                        setRepeatingRequest(currentSession, requestBuilder.build());
++                    }
++                    focusLocked = false;
 +                    return buildCapsJson();
 +                }
 +                default:

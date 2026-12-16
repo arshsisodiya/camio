@@ -39,6 +39,34 @@
       object-fit: contain;
       background: #000;
     }
+    .preview-video.tap-focus-ready { cursor: crosshair; }
+    .focus-reticle {
+      position: absolute;
+      width: 68px;
+      height: 68px;
+      margin-left: -34px;
+      margin-top: -34px;
+      border: 2px solid #facc15;
+      border-radius: 10px;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55), 0 0 14px rgba(250, 204, 21, 0.35);
+      pointer-events: none;
+      z-index: 3;
+      transition: transform 0.16s ease-out, opacity 0.25s ease;
+    }
+    .focus-reticle::after {
+      content: '';
+      position: absolute;
+      inset: 50% auto auto 50%;
+      width: 6px;
+      height: 6px;
+      margin: -3px 0 0 -3px;
+      border-radius: 50%;
+      background: #facc15;
+    }
+    .focus-reticle.pulse {
+      transform: scale(1.18);
+    }
+    .focus-reticle.hidden { display: none; }
     .preview-overlay {
       position: absolute;
       inset: 0;
@@ -324,6 +352,7 @@
   <div class="app">
     <div class="preview-section">
       <video id="previewVideo" class="preview-video" autoplay playsinline muted></video>
+      <div class="focus-reticle hidden" id="focusReticle"></div>
       <div class="preview-overlay" id="previewOverlay">
         <div class="preview-icon">📹</div>
         <div class="preview-text" id="previewText">Camera preview will appear here when streaming</div>
@@ -459,6 +488,7 @@
               </select>
               <button class="btn btn-ghost" id="focusTriggerBtn" onclick="triggerFocus()" disabled title="Run AF once">🎯</button>
               <button class="btn btn-ghost" id="focusLockBtn" onclick="toggleFocusLock()" disabled>🔓 Lock</button>
+              <button class="btn btn-ghost" id="meteringResetBtn" onclick="resetMetering()" disabled title="Reset tap-to-focus &amp; metering region">↺ Area</button>
             </div>
           </div>
 
@@ -1239,6 +1269,9 @@
       const afSel = document.getElementById('afModeSelect');
       const triggerBtn = document.getElementById('focusTriggerBtn');
       const lockBtn = document.getElementById('focusLockBtn');
+      const meteringResetBtn = document.getElementById('meteringResetBtn');
+      const previewVideo = document.getElementById('previewVideo');
+      const focusReticle = document.getElementById('focusReticle');
       const focusSlider = document.getElementById('focusDistSlider');
       const focusLabel = document.getElementById('focusDistLabel');
       const evSlider = document.getElementById('evSlider');
@@ -1253,9 +1286,11 @@
         statusEl.textContent = currentStatus.running
           ? (caps?.error || 'Hardware controls unavailable for this stream.')
           : 'Start the camera to enable hardware lens, focus, exposure & HDR controls.';
-        [afSel, triggerBtn, lockBtn, focusSlider, evSlider, aeLockBtn, awbLockBtn, hdrBtn, stabBtn, torchBtn].forEach(el => {
+        [afSel, triggerBtn, lockBtn, meteringResetBtn, focusSlider, evSlider, aeLockBtn, awbLockBtn, hdrBtn, stabBtn, torchBtn].forEach(el => {
           el.disabled = true;
         });
+        previewVideo.classList.remove('tap-focus-ready');
+        focusReticle.classList.add('hidden');
         focusLabel.textContent = 'Auto';
         return;
       }
@@ -1264,10 +1299,18 @@
       const minFocusDist = Number(caps.minFocusDist || 0);
       const canAf = afModes.some(m => m === 1 || m === 3 || m === 4);
       const canManualFocus = afModes.includes(0) && minFocusDist > 0;
+      const canTapMeter = Boolean(caps.afRegionsAvail || caps.aeRegionsAvail);
+      const hasMeteringRegion = Number(caps.meteringX) >= 0 && Number(caps.meteringY) >= 0;
+
+      previewVideo.classList.toggle('tap-focus-ready', canTapMeter);
+      meteringResetBtn.disabled = !canTapMeter || !hasMeteringRegion;
+      if (!hasMeteringRegion) {
+        focusReticle.classList.add('hidden');
+      }
 
       statusEl.textContent = canManualFocus
-        ? `Camera ${caps.cameraId}: Auto-Focus, Focus Lock & Manual Focus ready`
-        : `Camera ${caps.cameraId}: Fixed-focus lens (Exposure, HDR & Locks ready)`;
+        ? `Camera ${caps.cameraId}: Auto-Focus, Focus Lock & Manual Focus ready${canTapMeter ? ' • Click preview to focus' : ''}`
+        : `Camera ${caps.cameraId}: Fixed-focus lens (Exposure, HDR & Locks ready${canTapMeter ? ' • Click preview to meter' : ''})`;
 
       afSel.disabled = !canAf && !canManualFocus;
       triggerBtn.disabled = !afModes.includes(1);
@@ -1349,6 +1392,10 @@
 
     function triggerFocus() { void sendHwCommand('FOCUS_TRIGGER'); }
     function toggleFocusLock() { void sendHwCommand('FOCUS_LOCK', hwCaps?.focusLocked ? '0' : '1'); }
+    function resetMetering() {
+      document.getElementById('focusReticle').classList.add('hidden');
+      void sendHwCommand('METERING_RESET');
+    }
     function toggleAeLock() { void sendHwCommand('AE_LOCK', hwCaps?.aeLock ? '0' : '1'); }
     function toggleAwbLock() { void sendHwCommand('AWB_LOCK', hwCaps?.awbLock ? '0' : '1'); }
     function toggleHdr() { void sendHwCommand('HDR', hwCaps?.hdr ? '0' : '1'); }
@@ -1737,6 +1784,73 @@
     document.getElementById('afModeSelect').addEventListener('change', e => {
       void sendHwCommand('AF_MODE', e.target.value);
     });
+
+    (function setupTapToFocus() {
+      const video = document.getElementById('previewVideo');
+      const reticle = document.getElementById('focusReticle');
+      const section = video.parentElement;
+      let reticleFadeTimer = null;
+
+      video.addEventListener('click', (e) => {
+        if (!currentStatus.running || !hwCaps?.ok) return;
+        if (!hwCaps.afRegionsAvail && !hwCaps.aeRegionsAvail) return;
+        if (!video.videoWidth || !video.videoHeight) return;
+
+        const rect = video.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+
+        const videoAspect = video.videoWidth / video.videoHeight;
+        const elemAspect = rect.width / rect.height;
+        let renderW = rect.width;
+        let renderH = rect.height;
+        let offsetX = 0;
+        let offsetY = 0;
+        if (elemAspect > videoAspect) {
+          renderW = rect.height * videoAspect;
+          offsetX = (rect.width - renderW) / 2;
+        } else {
+          renderH = rect.width / videoAspect;
+          offsetY = (rect.height - renderH) / 2;
+        }
+
+        const dx = (e.clientX - rect.left - offsetX) / renderW;
+        const dy = (e.clientY - rect.top - offsetY) / renderH;
+        if (dx < 0 || dx > 1 || dy < 0 || dy > 1) return;
+
+        const secRect = section.getBoundingClientRect();
+        reticle.style.left = `${e.clientX - secRect.left}px`;
+        reticle.style.top = `${e.clientY - secRect.top}px`;
+        reticle.style.opacity = '1';
+        reticle.classList.remove('hidden', 'pulse');
+        void reticle.offsetWidth;
+        reticle.classList.add('pulse');
+        if (reticleFadeTimer) clearTimeout(reticleFadeTimer);
+        reticleFadeTimer = setTimeout(() => {
+          reticle.style.opacity = '0.45';
+        }, 1200);
+
+        const opts = getStreamOptions();
+        let x = dx;
+        let y = dy;
+        if (opts.mirror === 'on') {
+          x = 1 - x;
+        }
+        let sx = x;
+        let sy = y;
+        if (opts.rotation === '90') {
+          sx = y;
+          sy = 1 - x;
+        } else if (opts.rotation === '180') {
+          sx = 1 - x;
+          sy = 1 - y;
+        } else if (opts.rotation === '270') {
+          sx = 1 - y;
+          sy = x;
+        }
+
+        void sendHwCommand('TAP_FOCUS', `${sx.toFixed(4)} ${sy.toFixed(4)}`);
+      });
+    })();
     document.getElementById('focusDistSlider').addEventListener('input', e => {
       document.getElementById('focusDistLabel').textContent = `${Number.parseFloat(e.target.value).toFixed(1)} D`;
       scheduleHwSlider('FOCUS_DIST', e.target.value);
