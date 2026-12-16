@@ -14,6 +14,7 @@ import {
   getLastConnection,
   getQrPairingStatus,
   getStatePaths,
+  isCameraInUseError,
   isLiveEffectsOptions,
   isStartStreamOptions,
   isValidCameraControlCommand,
@@ -21,6 +22,7 @@ import {
   isStartupReadyLog,
   parseAdbDevices,
   parseAdbMdnsServicesOutput,
+  parseActiveCameraPackages,
   parseCameraSizes,
   parseMdnsAdbConnectServices,
   parseMdnsAdbPairingServices,
@@ -144,11 +146,11 @@ test("validates IPC stream options", () => {
 test("classifies actionable scrcpy startup failures", () => {
   assert.equal(
     describeStartupFailure("ERROR: camera device is already in use", "fallback"),
-    "The selected phone camera is already in use by another app.",
+    "The selected phone camera is already in use by another app. Close any camera or video-call app on your phone (or switch lenses) and try again.",
   );
   assert.equal(
     describeStartupFailure("ERROR: video encoder failed", "fallback"),
-    "The phone could not start its video encoder. Try 1280x720 at 30 fps.",
+    "The phone could not start its video encoder. Try 1280x720 at 30 fps or switch to another camera lens.",
   );
   assert.equal(describeStartupFailure("unknown failure", "fallback"), "fallback");
 });
@@ -359,6 +361,35 @@ test("parses high-speed 60fps+ options and PTR targets for mDNS discovery", () =
   const details = parseMdnsServicePacketDetails(ptrPkt, "192.168.1.5", "_adb-tls-pairing");
   assert.deepEqual(details.endpoints, []);
   assert.deepEqual(details.ptrTargets, ["popdroidcam-12345678._adb-tls-pairing._tcp.local"]);
+
+  // Cross-packet A + SRV resolution and loopback fallbackIp rejection.
+  const knownHosts = new Map<string, string>();
+  const hostName = encodeDnsName("phone.local");
+  const aHdr = Buffer.alloc(12);
+  aHdr.writeUInt16BE(1, 6);
+  const aMeta = Buffer.alloc(10);
+  aMeta.writeUInt16BE(1, 0); // A
+  aMeta.writeUInt16BE(1, 2);
+  aMeta.writeUInt16BE(4, 8);
+  const aPkt = Buffer.concat([aHdr, hostName, aMeta, Buffer.from([192, 168, 1, 77])]);
+
+  const srvHdr = Buffer.alloc(12);
+  srvHdr.writeUInt16BE(1, 6);
+  const srvOwner = encodeDnsName("popdroidcam-12345678._adb-tls-pairing._tcp.local");
+  const srvPayload = Buffer.concat([Buffer.from([0, 0, 0, 0, 0xe7, 0x0f]), hostName]); // port 59151
+  const srvMeta = Buffer.alloc(10);
+  srvMeta.writeUInt16BE(33, 0); // SRV
+  srvMeta.writeUInt16BE(1, 2);
+  srvMeta.writeUInt16BE(srvPayload.length, 8);
+  const srvPkt = Buffer.concat([srvHdr, srvOwner, srvMeta, srvPayload]);
+
+  // Without knownHosts and with loopback fallbackIp, SRV-only packet is ignored.
+  assert.deepEqual(parseMdnsServicePacketDetails(srvPkt, "127.0.0.1", "_adb-tls-pairing").endpoints, []);
+  // With knownHosts populated from packet 1, packet 2 resolves to 192.168.1.77:59151.
+  parseMdnsServicePacketDetails(aPkt, "127.0.0.1", "_adb-tls-pairing", knownHosts);
+  assert.deepEqual(parseMdnsServicePacketDetails(srvPkt, "127.0.0.1", "_adb-tls-pairing", knownHosts).endpoints, [
+    { instance: "popdroidcam-12345678", ip: "192.168.1.77", port: "59151" },
+  ]);
 });
 
 test("filters unstreamable 0-resolution cameras and classifies frame/high-speed errors", () => {
@@ -374,15 +405,15 @@ test("filters unstreamable 0-resolution cameras and classifies frame/high-speed 
 
   assert.equal(
     describeStartupFailure("[server] ERROR: Camera failed to produce frames", "fallback"),
-    "The selected phone camera failed to produce video frames.",
+    "The phone camera failed to produce video frames. Try lowering the resolution (e.g. 1280x720), switching to 30 fps, or toggling Wireless debugging.",
   );
   assert.equal(
     describeStartupFailure("[server] ERROR: Video encoding error", "fallback"),
-    "The phone video encoder failed for this camera/resolution. Try another resolution or lens.",
+    "The phone video encoder failed for this camera/resolution. Try 1280x720 at 30 fps or switch to another lens.",
   );
   assert.equal(
     describeStartupFailure("ERROR: High speed mode not supported", "fallback"),
-    "High-speed mode is not supported for this camera or resolution.",
+    "High-speed mode is not supported for this camera or resolution. Disable High-Speed mode or choose a supported FPS/resolution.",
   );
 });
 
@@ -441,4 +472,47 @@ test("validates TAP_FOCUS and METERING_RESET camera control commands", () => {
   assert.equal(isValidCameraControlCommand("TAP_FOCUS", "0.5"), false);
   assert.equal(isValidCameraControlCommand("TAP_FOCUS"), false);
   assert.equal(isValidCameraControlCommand("METERING_RESET"), true);
+});
+
+test("detects camera-in-use errors and parses active camera client packages", () => {
+  assert.equal(isCameraInUseError("ERROR: CameraAccessException: CAMERA_IN_USE (4)"), true);
+  assert.equal(isCameraInUseError("ERROR: MAX_CAMERAS_IN_USE (5): Too many cameras open"), true);
+  assert.equal(isCameraInUseError("ERROR: Camera is busy"), true);
+  assert.equal(isCameraInUseError("ERROR: Video encoding error"), false);
+
+  const dumpsysActive = `
+== Service dump: ==
+Active Camera Clients:
+[
+  Client[0]:
+    Package Name: com.android.camera
+    PID: 12345
+  Client[1]:
+    Package Name: com.android.systemui
+]
+Event log:
+  12-16 21:50:00 CONNECT device 0 client for package com.whatsapp
+`;
+  assert.deepEqual(parseActiveCameraPackages(dumpsysActive), ["com.android.camera"]);
+
+  const dumpsysEventFallback = `
+No active camera clients.
+Event log:
+  12-16 21:48:00 CONNECT device 0 client for package com.android.camera
+  12-16 21:49:00 DISCONNECT device 0 client for package com.android.camera
+  12-16 21:50:00 CONNECT device 0 client for package com.whatsapp
+`;
+  assert.deepEqual(parseActiveCameraPackages(dumpsysEventFallback), ["com.whatsapp"]);
+
+  const dumpsysProtectedPrefix = `
+Active Camera Clients:
+  Client: android.hardware.camera2
+  Package Name: com.sec.android.app.camera
+`;
+  assert.deepEqual(parseActiveCameraPackages(dumpsysProtectedPrefix), ["com.sec.android.app.camera"]);
+
+  assert.match(describeStartupFailure("error: device offline", "Failed"), /offline/i);
+  assert.match(describeStartupFailure("error: device not found", "Failed"), /disconnected/i);
+  assert.match(describeStartupFailure("ERROR: Could not open v4l2 device /dev/video0: Device or resource busy", "Failed"), /virtual webcam device is busy/i);
+  assert.match(describeStartupFailure("ERROR: adb forward error: address already in use", "Failed"), /port forwarding failed/i);
 });

@@ -909,6 +909,7 @@ export function parseMdnsServicePacketDetails(
   packet: Buffer,
   fallbackIp: string,
   serviceFragment: string,
+  knownHosts?: Map<string, string>,
 ): { endpoints: WirelessAdbEndpoint[]; ptrTargets: string[] } {
   if (packet.length < 12) return { endpoints: [], ptrTargets: [] };
   const qdCount = packet.readUInt16BE(4);
@@ -955,17 +956,28 @@ export function parseMdnsServicePacketDetails(
       // A record: IPv4
       const ip = `${packet[rdataStart]}.${packet[rdataStart + 1]}.${packet[rdataStart + 2]}.${packet[rdataStart + 3]}`;
       ipv4ByHost.set(nameRes.name, ip);
+      knownHosts?.set(nameRes.name, ip);
     }
 
     offset = rdataEnd;
   }
 
-  return {
-    endpoints: srvs.map((srv) => ({
+  const usableFallback =
+    fallbackIp && fallbackIp !== "127.0.0.1" && fallbackIp !== "0.0.0.0" ? fallbackIp : undefined;
+
+  const endpoints: WirelessAdbEndpoint[] = [];
+  for (const srv of srvs) {
+    const ip = ipv4ByHost.get(srv.target) ?? knownHosts?.get(srv.target) ?? usableFallback;
+    if (!ip) continue;
+    endpoints.push({
       instance: srv.instance,
-      ip: ipv4ByHost.get(srv.target) ?? fallbackIp,
+      ip,
       port: srv.port,
-    })),
+    });
+  }
+
+  return {
+    endpoints,
     ptrTargets,
   };
 }
@@ -1054,17 +1066,28 @@ function adbConnectAsync(ip: string, port: string): Promise<boolean> {
 async function queryMdnsServiceAsync(serviceType: string, serviceFragment: string, timeoutMs = 1200): Promise<WirelessAdbEndpoint[]> {
   const results = new Map<string, WirelessAdbEndpoint>();
   const localIps = getLocalIpv4Addresses();
+  const knownHosts = new Map<string, string>();
 
   await new Promise<void>((resolve) => {
     let finished = false;
-    const sock = createSocket({ type: "udp4" });
+    const ephSock = createSocket({ type: "udp4" });
+    let mcastSock: Socket | null = null;
+    try {
+      mcastSock = createSocket({ type: "udp4", reuseAddr: true });
+    } catch {
+      mcastSock = null;
+    }
+
     const done = () => {
       if (finished) return;
       finished = true;
-      try {
-        sock.close();
-      } catch {
-        // Ignore close errors.
+      for (const s of [ephSock, mcastSock]) {
+        if (!s) continue;
+        try {
+          s.close();
+        } catch {
+          // Ignore close errors.
+        }
       }
       resolve();
     };
@@ -1072,8 +1095,8 @@ async function queryMdnsServiceAsync(serviceType: string, serviceFragment: strin
     const ptrQu = buildMdnsQuery(`${serviceType}.local`, 12, true);
     const ptrQm = buildMdnsQuery(`${serviceType}.local`, 12, false);
 
-    sock.on("message", (msg, rinfo) => {
-      const { endpoints, ptrTargets } = parseMdnsServicePacketDetails(msg, rinfo.address, serviceFragment);
+    const onMessage = (msg: Buffer, rinfo: { address: string }) => {
+      const { endpoints, ptrTargets } = parseMdnsServicePacketDetails(msg, rinfo.address, serviceFragment, knownHosts);
       for (const ep of endpoints) {
         results.set(`${ep.ip}:${ep.port}`, ep);
       }
@@ -1083,16 +1106,50 @@ async function queryMdnsServiceAsync(serviceType: string, serviceFragment: strin
         return;
       }
       for (const target of ptrTargets) {
-        sendMdnsQueries(sock, [buildMdnsQuery(target, 33, true)], localIps);
+        sendMdnsQueries(ephSock, [buildMdnsQuery(target, 33, true)], localIps);
+        if (mcastSock) {
+          sendMdnsQueries(mcastSock, [buildMdnsQuery(target, 33, false)], localIps);
+        }
       }
+    };
+
+    ephSock.on("message", onMessage);
+    ephSock.on("error", () => {
+      // Keep waiting for multicast socket or timeout.
     });
-    sock.on("error", () => {
-      clearTimeout(timer);
-      done();
+    ephSock.bind(0, () => {
+      sendMdnsQueries(ephSock, [ptrQu, ptrQm], localIps);
     });
-    sock.bind(0, () => {
-      sendMdnsQueries(sock, [ptrQu, ptrQm], localIps);
-    });
+
+    if (mcastSock) {
+      const sock5353 = mcastSock;
+      sock5353.on("message", onMessage);
+      sock5353.on("error", () => {
+        if (mcastSock === sock5353) mcastSock = null;
+      });
+      try {
+        sock5353.bind(5353, () => {
+          if (localIps.length === 0) {
+            try {
+              sock5353.addMembership("224.0.0.251");
+            } catch {
+              // Ignore multicast join errors.
+            }
+          } else {
+            for (const ip of localIps) {
+              try {
+                sock5353.addMembership("224.0.0.251", ip);
+              } catch {
+                // Ignore per-interface join errors.
+              }
+            }
+          }
+          sendMdnsQueries(sock5353, [ptrQm], localIps);
+        });
+      } catch {
+        mcastSock = null;
+      }
+    }
   });
 
   if (results.size === 0) {
@@ -1133,11 +1190,15 @@ interface ActiveQrSession {
   status: QrPairingStatus;
   tried: Set<string>;
   queriedSrv: Set<string>;
+  knownHosts: Map<string, string>;
   pairingInFlight: boolean;
   avahiChild: ChildProcess | null;
   udpSocket: Socket | null;
   ephemeralSocket: Socket | null;
+  udpBound: boolean;
+  ephemeralBound: boolean;
   pollTimer: ReturnType<typeof setInterval> | null;
+  hintTimer: ReturnType<typeof setTimeout> | null;
   timeoutTimer: ReturnType<typeof setTimeout> | null;
 }
 
@@ -1147,6 +1208,10 @@ function cleanupQrSessionResources(session: ActiveQrSession): void {
   if (session.pollTimer) {
     clearInterval(session.pollTimer);
     session.pollTimer = null;
+  }
+  if (session.hintTimer) {
+    clearTimeout(session.hintTimer);
+    session.hintTimer = null;
   }
   if (session.timeoutTimer) {
     clearTimeout(session.timeoutTimer);
@@ -1282,11 +1347,15 @@ export async function startQrPairing(): Promise<QrPairingStatus> {
     },
     tried: new Set<string>(),
     queriedSrv: new Set<string>(),
+    knownHosts: new Map<string, string>(),
     pairingInFlight: false,
     avahiChild: null,
     udpSocket: null,
     ephemeralSocket: null,
+    udpBound: false,
+    ephemeralBound: false,
     pollTimer: null,
+    hintTimer: null,
     timeoutTimer: null,
   };
   activeQrSession = session;
@@ -1300,25 +1369,39 @@ export async function startQrPairing(): Promise<QrPairingStatus> {
 
   const sendAllPairingQueries = () => {
     if (activeQrSession !== session || session.status.phase !== "waiting") return;
-    if (session.ephemeralSocket) {
+    if (session.ephemeralSocket && session.ephemeralBound) {
       sendMdnsQueries(session.ephemeralSocket, [ptrQu, srvQu, ptrQm, srvQm], localIps);
-    } else if (session.udpSocket) {
+    }
+    if (session.udpSocket && session.udpBound) {
       sendMdnsQueries(session.udpSocket, [ptrQm, srvQm], localIps);
     }
   };
 
+  const sendTargetedSrvQueries = (target: string) => {
+    const qQu = buildMdnsQuery(target, 33, true);
+    const qQm = buildMdnsQuery(target, 33, false);
+    if (session.ephemeralSocket && session.ephemeralBound) {
+      sendMdnsQueries(session.ephemeralSocket, [qQu, qQm], localIps);
+    }
+    if (session.udpSocket && session.udpBound) {
+      sendMdnsQueries(session.udpSocket, [qQm], localIps);
+    }
+  };
+
   const handlePacket = (msg: Buffer, fallbackIp: string) => {
-    const { endpoints, ptrTargets } = parseMdnsServicePacketDetails(msg, fallbackIp, "_adb-tls-pairing");
+    const { endpoints, ptrTargets } = parseMdnsServicePacketDetails(
+      msg,
+      fallbackIp,
+      "_adb-tls-pairing",
+      session.knownHosts,
+    );
     if (endpoints.length > 0) {
       void handleQrEndpointCandidates(session, endpoints);
     }
     for (const target of ptrTargets) {
       if (!session.queriedSrv.has(target)) {
         session.queriedSrv.add(target);
-        const targetSock = session.ephemeralSocket ?? session.udpSocket;
-        if (targetSock) {
-          sendMdnsQueries(targetSock, [buildMdnsQuery(target, 33, true), buildMdnsQuery(target, 33, false)], localIps);
-        }
+        sendTargetedSrvQueries(target);
       }
     }
   };
@@ -1329,24 +1412,32 @@ export async function startQrPairing(): Promise<QrPairingStatus> {
     session.ephemeralSocket = eph;
     eph.on("message", (msg, rinfo) => handlePacket(msg, rinfo.address));
     eph.on("error", () => {
-      if (session.ephemeralSocket === eph) session.ephemeralSocket = null;
+      if (session.ephemeralSocket === eph) {
+        session.ephemeralSocket = null;
+        session.ephemeralBound = false;
+      }
     });
     eph.bind(0, () => {
+      session.ephemeralBound = true;
       sendAllPairingQueries();
     });
   } catch {
     // Ignore ephemeral socket failure.
   }
 
-  // 2. Multicast listener on 5353 across all IPv4 interfaces (catches unsolicited multicast announcements).
+  // 2. Multicast listener & querier on 5353 across all IPv4 interfaces (catches and triggers multicast responses).
   try {
     const socket = createSocket({ type: "udp4", reuseAddr: true });
     session.udpSocket = socket;
     socket.on("message", (msg, rinfo) => handlePacket(msg, rinfo.address));
     socket.on("error", () => {
-      // Ignore UDP multicast errors when port 5353 is unavailable.
+      if (session.udpSocket === socket) {
+        session.udpSocket = null;
+        session.udpBound = false;
+      }
     });
     socket.bind(5353, () => {
+      session.udpBound = true;
       if (localIps.length === 0) {
         try {
           socket.addMembership("224.0.0.251");
@@ -1388,11 +1479,7 @@ export async function startQrPairing(): Promise<QrPairingStatus> {
         if (!line.startsWith("+;")) continue;
         const instance = line.split(";")[3]?.trim();
         if (instance) {
-          const target = `${instance}._adb-tls-pairing._tcp.local`;
-          const targetSock = session.ephemeralSocket ?? session.udpSocket;
-          if (targetSock) {
-            sendMdnsQueries(targetSock, [buildMdnsQuery(target, 33, true), buildMdnsQuery(target, 33, false)], localIps);
-          }
+          sendTargetedSrvQueries(`${instance}._adb-tls-pairing._tcp.local`);
         }
       }
     });
@@ -1414,6 +1501,17 @@ export async function startQrPairing(): Promise<QrPairingStatus> {
     });
   }, 1500);
 
+  session.hintTimer = setTimeout(() => {
+    if (activeQrSession !== session || session.status.phase !== "waiting") return;
+    session.status = {
+      ...session.status,
+      message:
+        process.platform === "linux"
+          ? "Still waiting for phone... If stuck, allow mDNS through firewall (sudo ufw allow 5353/udp) and keep phone on the same Wi-Fi."
+          : "Still waiting for phone... Ensure phone and PC are on the same Wi-Fi (no AP isolation) and keep the screen awake.",
+    };
+  }, 15000);
+
   session.timeoutTimer = setTimeout(() => {
     if (activeQrSession !== session) return;
     if (session.status.phase === "waiting") {
@@ -1421,7 +1519,10 @@ export async function startQrPairing(): Promise<QrPairingStatus> {
       session.status = {
         ...session.status,
         phase: "error",
-        message: "QR pairing timed out. Click New QR to try again.",
+        message:
+          process.platform === "linux"
+            ? "QR pairing timed out. Allow mDNS (sudo ufw allow 5353/udp), ensure phone & PC are on the same Wi-Fi, or use Pair with pairing code."
+            : "QR pairing timed out. Ensure phone & PC are on the same Wi-Fi (no AP isolation), keep the screen awake, or use Pair with pairing code.",
       };
     }
   }, 120000);
@@ -1606,28 +1707,100 @@ function waitForStartup(child: ChildProcess, logPath: string, timeoutMs: number)
   });
 }
 
+const PROTECTED_CAMERA_PACKAGES = new Set([
+  "android",
+  "media.camera",
+  "com.android.systemui",
+  "com.android.server.telecom",
+  "com.google.android.gms",
+  "com.genymobile.scrcpy",
+]);
+
+/** Returns true when scrcpy startup logs indicate the phone camera is held by another app. */
+export function isCameraInUseError(log: string): boolean {
+  const normalized = log.toLowerCase();
+  return (
+    (normalized.includes("camera") &&
+      (normalized.includes("in use") || normalized.includes("busy") || normalized.includes("already in use"))) ||
+    normalized.includes("camera_in_use") ||
+    normalized.includes("max_cameras_in_use")
+  );
+}
+
+const PROTECTED_CAMERA_PACKAGE_PREFIXES = ["android.hardware.", "android.media.", "android.os.", "java."];
+
+function isSelectableCameraPackage(pkg: string): boolean {
+  if (PROTECTED_CAMERA_PACKAGES.has(pkg)) return false;
+  return !PROTECTED_CAMERA_PACKAGE_PREFIXES.some((prefix) => pkg.startsWith(prefix));
+}
+
+/** Extracts active Android camera client package names from `adb shell dumpsys media.camera`. */
+export function parseActiveCameraPackages(dumpsysOutput: string): string[] {
+  const active = new Set<string>();
+  const lines = dumpsysOutput.split(/\r?\n/);
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (/^(event log|recent camera|camera traces|historical)/i.test(trimmed)) break;
+    if (!/(package\s*name|client\s*package|^client(\[\d+\])?\s*:)/i.test(trimmed)) continue;
+    const match = trimmed.match(/\b([a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z0-9_]+)+)\b/);
+    if (match && isSelectableCameraPackage(match[1])) {
+      active.add(match[1]);
+    }
+  }
+
+  if (active.size > 0) return [...active];
+
+  // Fallback: check unmatched CONNECT events in the camera service event log.
+  const openClients = new Set<string>();
+  for (const line of lines) {
+    const connectMatch = line.match(/\bCONNECT\b.*\bpackage\s+([a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z0-9_]+)+)/i);
+    if (connectMatch && isSelectableCameraPackage(connectMatch[1])) {
+      openClients.add(connectMatch[1]);
+      continue;
+    }
+    const disconnectMatch = line.match(/\bDISCONNECT\b.*\bpackage\s+([a-zA-Z][a-zA-Z0-9_]*(?:\.[a-zA-Z0-9_]+)+)/i);
+    if (disconnectMatch) {
+      openClients.delete(disconnectMatch[1]);
+    }
+  }
+  return [...openClients];
+}
+
 export function describeStartupFailure(log: string, fallback: string): string {
   const normalized = log.toLowerCase();
   if (normalized.includes("unauthorized")) {
-    return "Android device is unauthorized. Approve the USB debugging prompt on the phone.";
+    return "Android device is unauthorized. Unlock your phone and tap 'Allow USB debugging' on the prompt, then try again.";
   }
-  if (normalized.includes("camera") && (normalized.includes("in use") || normalized.includes("busy"))) {
-    return "The selected phone camera is already in use by another app.";
+  if (normalized.includes("device offline") || normalized.includes("adb server") && normalized.includes("offline")) {
+    return "Android device is offline. Reconnect the USB cable or toggle Wireless debugging off and on, then try again.";
   }
-  if (normalized.includes("camera") && (normalized.includes("not found") || normalized.includes("invalid camera"))) {
-    return "The selected phone camera is unavailable. Detect cameras again.";
+  if (normalized.includes("device not found") || normalized.includes("no devices/emulators found")) {
+    return "Phone disconnected during startup. Check the USB cable or Wi-Fi connection and click Refresh Devices.";
+  }
+  if (isCameraInUseError(log)) {
+    return "The selected phone camera is already in use by another app. Close any camera or video-call app on your phone (or switch lenses) and try again.";
+  }
+  if (normalized.includes("camera") && (normalized.includes("not found") || normalized.includes("invalid camera") || normalized.includes("no camera"))) {
+    return "The selected phone camera is unavailable. Click 'Detect Cameras' to refresh the camera list.";
   }
   if (normalized.includes("failed to produce frames")) {
-    return "The selected phone camera failed to produce video frames.";
+    return "The phone camera failed to produce video frames. Try lowering the resolution (e.g. 1280x720), switching to 30 fps, or toggling Wireless debugging.";
   }
   if (normalized.includes("high speed") || normalized.includes("high-speed")) {
-    return "High-speed mode is not supported for this camera or resolution.";
+    return "High-speed mode is not supported for this camera or resolution. Disable High-Speed mode or choose a supported FPS/resolution.";
   }
   if (normalized.includes("encoder") && (normalized.includes("failed") || normalized.includes("error"))) {
-    return "The phone could not start its video encoder. Try 1280x720 at 30 fps.";
+    return "The phone could not start its video encoder. Try 1280x720 at 30 fps or switch to another camera lens.";
   }
   if (normalized.includes("video encoding error")) {
-    return "The phone video encoder failed for this camera/resolution. Try another resolution or lens.";
+    return "The phone video encoder failed for this camera/resolution. Try 1280x720 at 30 fps or switch to another lens.";
+  }
+  if (normalized.includes("v4l2") && (normalized.includes("busy") || normalized.includes("permission denied") || normalized.includes("could not open"))) {
+    return "Virtual webcam device is busy or inaccessible. Close apps using PopDroidCam (OBS, Zoom, browser) or reload v4l2loopback, then try again.";
+  }
+  if (normalized.includes("address already in use") || (normalized.includes("adb") && normalized.includes("forward") && normalized.includes("error"))) {
+    return "ADB port forwarding failed. Disconnect stale wireless/USB sessions or restart ADB, then try again.";
   }
   const detail = log.split(/\r?\n/).reverse().find((line) => /error|failed|fatal|permission denied/i.test(line));
   if (detail) return `${fallback}: ${detail.trim().slice(0, 300)}`;
@@ -1985,7 +2158,51 @@ export async function sendCameraControl(cmd: string, arg?: string): Promise<Came
   return resp;
 }
 
-async function startStreamOnce(options: StartStreamOptions, keepFxOnFailure: boolean = false): Promise<StartStreamResult> {
+type StartStreamAttemptResult =
+  | { success: true; pid: number }
+  | { success: false; error: string; cameraInUse?: boolean; serial?: string };
+
+interface ForceStopCameraAppsResult {
+  stopped: string[];
+  failed: string[];
+}
+
+async function forceStopActiveCameraAppsAsync(serial: string): Promise<ForceStopCameraAppsResult> {
+  const adbPath = resolveExecutable("adb");
+  const dumpsys = await new Promise<string>((resolve) => {
+    execFile(
+      adbPath,
+      ["-s", serial, "shell", "dumpsys", "media.camera"],
+      { timeout: 3000, encoding: "utf-8", windowsHide: true },
+      (_err, stdout) => resolve(stdout ?? ""),
+    );
+  });
+  const packages = parseActiveCameraPackages(dumpsys);
+  const stopped: string[] = [];
+  const failed: string[] = [];
+
+  for (const pkg of packages) {
+    const ok = await new Promise<boolean>((resolve) => {
+      execFile(
+        adbPath,
+        ["-s", serial, "shell", "am", "force-stop", pkg],
+        { timeout: 3000, encoding: "utf-8", windowsHide: true },
+        (err, stdout, stderr) => {
+          const out = `${stdout ?? ""}${stderr ?? ""}`.toLowerCase();
+          resolve(!err && !out.includes("securityexception") && !out.includes("permission denial"));
+        },
+      );
+    });
+    if (ok) {
+      stopped.push(pkg);
+    } else {
+      failed.push(pkg);
+    }
+  }
+  return { stopped, failed };
+}
+
+async function startStreamOnce(options: StartStreamOptions, keepFxOnFailure: boolean = false): Promise<StartStreamAttemptResult> {
   if (isRunning()) return { success: false, error: "A stream is already running" };
 
   const validation = buildScrcpyCommand(options);
@@ -2070,7 +2287,12 @@ async function startStreamOnce(options: StartStreamOptions, keepFxOnFailure: boo
     if (activeProcess === child) activeProcess = null;
     if (child.exitCode === null && !child.killed) child.kill("SIGTERM");
     if (useFx && !keepFxOnFailure) stopFxProcess();
-    return { success: false, error: describeStartupFailure(log, startupError) };
+    return {
+      success: false,
+      error: describeStartupFailure(log, startupError),
+      cameraInUse: isCameraInUseError(log),
+      serial: selectedDevice.serial,
+    };
   }
   if (activeProcess !== child || child.exitCode !== null || child.killed) {
     if (useFx && !keepFxOnFailure) stopFxProcess();
@@ -2109,11 +2331,44 @@ async function startStreamOnce(options: StartStreamOptions, keepFxOnFailure: boo
   }
 }
 
+async function startStreamWithAutoClose(options: StartStreamOptions, keepFxOnFailure: boolean = false): Promise<StartStreamResult> {
+  const first = await startStreamOnce(options, keepFxOnFailure);
+  if (first.success) return { success: true, pid: first.pid };
+
+  if (first.cameraInUse && first.serial) {
+    const { stopped, failed } = await forceStopActiveCameraAppsAsync(first.serial);
+    if (stopped.length > 0) {
+      await new Promise((resolve) => setTimeout(resolve, 450));
+      const retry = await startStreamOnce(options, keepFxOnFailure);
+      if (retry.success) return { success: true, pid: retry.pid };
+      if (retry.cameraInUse) {
+        return {
+          success: false,
+          error: `Closed ${stopped.join(", ")}, but the phone camera is still busy. Exit any active camera/video-call screen on your phone or switch to another lens, then try again.`,
+        };
+      }
+      return { success: false, error: retry.error };
+    }
+    if (failed.length > 0) {
+      return {
+        success: false,
+        error: `Camera is in use by ${failed.join(", ")}, and Android blocked auto-closing it. Close the app manually on your phone (or enable 'USB debugging (Security settings)' in Developer options) and try again.`,
+      };
+    }
+    return {
+      success: false,
+      error: "The selected phone camera is busy in another app (could not identify which app). Close any camera or video-call app on your phone, or switch to another lens and try again.",
+    };
+  }
+
+  return { success: false, error: first.error };
+}
+
 export async function startStream(options: StartStreamOptions): Promise<StartStreamResult> {
   if (streamStarting) return { success: false, error: "A stream is already starting" };
   streamStarting = true;
   try {
-    return await startStreamOnce(options);
+    return await startStreamWithAutoClose(options);
   } finally {
     streamStarting = false;
   }
@@ -2224,7 +2479,7 @@ export async function restartStream(options: StartStreamOptions): Promise<StartS
       resolveFxBinary(),
     );
     await stopStreamAsync(keepFx);
-    return await startStreamOnce(options, keepFx);
+    return await startStreamWithAutoClose(options, keepFx);
   } finally {
     streamStarting = false;
   }
