@@ -364,6 +364,16 @@ test("parses high-speed 60fps+ options and PTR targets for mDNS discovery", () =
   assert.ok(cmd.args.includes("--camera-high-speed"));
   assert.ok(cmd.args.includes("--camera-fps=120"));
 
+  const cmd60ViaHs = buildScrcpyCommand(
+    { cameraId: "0", resolution: "1920x1080", fps: "60", captureFps: "120", highSpeed: true },
+    "linux",
+    "/dev/video0",
+  );
+  if (!cmd60ViaHs.success) assert.fail(cmd60ViaHs.error);
+  assert.ok(cmd60ViaHs.args.includes("--camera-high-speed"));
+  assert.ok(cmd60ViaHs.args.includes("--camera-fps=120"));
+  assert.ok(cmd60ViaHs.args.includes("--max-fps=60"));
+
   // Build PTR-only mDNS packet and verify ptrTargets extraction.
   const ptrHeader = Buffer.alloc(12);
   ptrHeader.writeUInt16BE(1, 6); // ANCOUNT = 1
@@ -559,4 +569,26 @@ test("parses wireless endpoints and measures real-time TCP latency", async () =>
   const closedPortResult = await measureWirelessLatency("127.0.0.1:1", 200);
   assert.equal(closedPortResult.method, "tcp");
   assert.equal(closedPortResult.latencyMs, null);
+});
+
+test("rejects zero or sub-16px resolutions in buildScrcpyCommand", () => {
+  const zeroRes = buildScrcpyCommand({ cameraId: "0", resolution: "0x0", fps: "30" }, "linux", "/dev/video6");
+  assert.equal(zeroRes.success, false);
+  const tinyRes = buildScrcpyCommand({ cameraId: "0", resolution: "8x8", fps: "30" }, "linux", "/dev/video6");
+  assert.equal(tinyRes.success, false);
+});
+
+test("validates stayAwake and turnScreenOff stream options", () => {
+  assert.equal(
+    isStartStreamOptions({ cameraId: "0", resolution: "1920x1080", fps: "30", stayAwake: true, turnScreenOff: false }),
+    true,
+  );
+  assert.equal(
+    isStartStreamOptions({ cameraId: "0", resolution: "1920x1080", fps: "30", stayAwake: "yes" }),
+    false,
+  );
+  assert.equal(
+    isStartStreamOptions({ cameraId: "0", resolution: "1920x1080", fps: "30", turnScreenOff: 1 }),
+    false,
+  );
 });

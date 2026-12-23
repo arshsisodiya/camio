@@ -51,15 +51,18 @@
   "build": {
     "appId": "com.popdroidcam.app",
     "productName": "PopDroidCam",
+    "icon": "icon.png",
     "directories": {
       "output": "release"
     },
     "files": [
       "dist/**/*",
+      "icon.png",
       "LICENSE",
       "THIRD_PARTY_NOTICES.md"
     ],
     "linux": {
+      "icon": "icon.png",
       "target": [
         {
           "target": "AppImage",
@@ -76,6 +79,7 @@
       "description": "Turn your Android phone into a high-quality webcam for Linux. No app required on phone - works over USB or WiFi."
     },
     "win": {
+      "icon": "icon.png",
       "signAndEditExecutable": false,
       "target": [
         {

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:;">
   <title>PopDroidCam</title>
+  <link rel="icon" type="image/png" href="icon.png">
   <style>
     :root {
       --bg-primary: #09090b;
@@ -105,24 +106,157 @@
       align-items: center;
       text-align: center;
       gap: 12px;
-      max-width: 340px;
-      padding: 28px 24px;
-      border-radius: 14px;
-      background: rgba(20, 20, 23, 0.85);
-      border: 1px solid var(--border-subtle);
-      backdrop-filter: blur(12px);
+      width: 100%;
+      max-width: 390px;
+      padding: 26px 24px;
+      border-radius: 16px;
+      background: rgba(20, 20, 23, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(14px);
     }
-    .preview-icon {
-      font-size: 44px;
-      line-height: 1;
-      opacity: 0.75;
-      margin-bottom: 2px;
+    .preview-icon-ring {
+      position: relative;
+      width: 64px;
+      height: 64px;
+      border-radius: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(34, 197, 94, 0.1);
+      border: 1px solid rgba(34, 197, 94, 0.22);
+      overflow: hidden;
+      transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
+    }
+    .preview-icon-ring.loading {
+      border-color: rgba(34, 197, 94, 0.55);
+      box-shadow: 0 0 24px rgba(34, 197, 94, 0.22);
+      animation: iconPulse 1.4s ease-in-out infinite;
+    }
+    .preview-icon-ring.loading::before {
+      content: '';
+      position: absolute;
+      inset: -50%;
+      background: conic-gradient(from 0deg, transparent 0deg, rgba(34, 197, 94, 0.75) 70deg, transparent 140deg);
+      animation: ringSpin 1.1s linear infinite;
+    }
+    .preview-icon-ring.loading::after {
+      content: '';
+      position: absolute;
+      inset: 2px;
+      border-radius: 16px;
+      background: rgba(20, 20, 23, 0.94);
+    }
+    .preview-icon-ring.error {
+      background: rgba(239, 68, 68, 0.12);
+      border-color: rgba(239, 68, 68, 0.45);
+      box-shadow: 0 0 20px rgba(239, 68, 68, 0.16);
+    }
+    .preview-logo-img {
+      position: relative;
+      z-index: 1;
+      width: 44px;
+      height: 44px;
+      object-fit: contain;
+      border-radius: 10px;
+      display: block;
+    }
+    @keyframes ringSpin { to { transform: rotate(360deg); } }
+    @keyframes iconPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.04); }
+    }
+    .preview-progress {
+      width: 100%;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+      margin-top: 2px;
+    }
+    .preview-progress-fill {
+      width: 42%;
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, transparent, var(--accent), #86efac, transparent);
+      animation: progressSlide 1.15s ease-in-out infinite;
+    }
+    @keyframes progressSlide {
+      0% { transform: translateX(-110%); }
+      100% { transform: translateX(260%); }
+    }
+    .preview-title {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text);
+      letter-spacing: -0.01em;
     }
     .preview-text {
-      font-size: 13.5px;
+      font-size: 12.5px;
       color: var(--text-dim);
-      line-height: 1.55;
+      line-height: 1.5;
     }
+    .preview-readiness {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      margin-top: 4px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(9, 9, 11, 0.65);
+      border: 1px solid var(--border-subtle);
+      text-align: left;
+    }
+    .readiness-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+    }
+    .readiness-label {
+      color: var(--text-muted);
+      font-weight: 500;
+      flex-shrink: 0;
+    }
+    .readiness-val {
+      color: var(--text);
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-align: right;
+    }
+    .readiness-val.ready { color: #86efac; }
+    .readiness-val.muted { color: var(--text-muted); }
+    .preview-hint {
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.45;
+    }
+    .preview-bottom-bar {
+      position: absolute;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 14px;
+      background: rgba(9, 9, 11, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(12px);
+      border-radius: 999px;
+      font-size: 11.5px;
+      color: var(--text-dim);
+      z-index: 2;
+      white-space: nowrap;
+      max-width: calc(100% - 28px);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .preview-bottom-bar strong { color: var(--text); font-weight: 600; }
     .preview-overlay-actions {
       display: flex;
       gap: 8px;
@@ -176,6 +310,7 @@
       flex-shrink: 0;
     }
     .status-dot.live { background: var(--danger); animation: blink 1s infinite; }
+    .status-dot.starting { background: #f59e0b; animation: blink 0.7s infinite; }
     .status-dot.ready { background: var(--accent); }
     @keyframes blink { 50% { opacity: 0.45; } }
     .config-info {
@@ -186,10 +321,16 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .preview-stop-btn {
+    .preview-top-actions {
       position: absolute;
       top: 14px;
       right: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      z-index: 2;
+    }
+    .preview-stop-btn {
       padding: 7px 13px;
       background: rgba(9, 9, 11, 0.78);
       backdrop-filter: blur(12px);
@@ -199,10 +340,19 @@
       cursor: pointer;
       font-size: 12px;
       font-weight: 500;
-      z-index: 2;
       transition: background 0.15s, border-color 0.15s;
     }
     .preview-stop-btn:hover { background: rgba(39, 39, 42, 0.92); border-color: var(--border); }
+    .preview-flash {
+      position: absolute;
+      inset: 0;
+      background: #fff;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 4;
+      transition: opacity 0.18s ease-out;
+    }
+    .preview-flash.active { opacity: 0.55; transition: none; }
 
     /* Sidebar */
     .sidebar {
@@ -229,6 +379,7 @@
       gap: 10px;
     }
     .logo { font-size: 20px; line-height: 1; }
+    .logo-img { width: 24px; height: 24px; object-fit: contain; border-radius: 6px; display: block; }
     .title { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
 
     .tabs {
@@ -429,8 +580,9 @@
       justify-content: center;
       gap: 6px;
       white-space: nowrap;
-      transition: background 0.15s, filter 0.15s, border-color 0.15s, opacity 0.15s;
+      transition: background 0.15s, filter 0.15s, border-color 0.15s, opacity 0.15s, transform 0.08s;
     }
+    .btn:not(:disabled):active { transform: scale(0.98); }
     .btn:disabled {
       opacity: 0.45;
       cursor: not-allowed;
@@ -448,6 +600,99 @@
       background: var(--danger-dim);
       border-color: rgba(239, 68, 68, 0.45);
       color: #fca5a5;
+    }
+    .btn-toggle {
+      background: var(--bg-tertiary);
+      color: var(--text-dim);
+      border: 1px solid var(--border);
+      justify-content: center;
+      padding: 9px 12px;
+      border-radius: var(--radius-md);
+      font-weight: 500;
+    }
+    .btn-toggle:not(:disabled):hover {
+      background: #2b2b32;
+      border-color: #46464f;
+      color: var(--text);
+    }
+    .btn-toggle.active {
+      background: var(--accent-dim);
+      border-color: rgba(34, 197, 94, 0.45);
+      color: #86efac;
+      font-weight: 600;
+    }
+    .btn-toggle.torch-active {
+      background: rgba(250, 204, 21, 0.16);
+      border-color: rgba(250, 204, 21, 0.48);
+      color: #fde047;
+      font-weight: 600;
+    }
+    .slider-ticks {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      color: var(--text-muted);
+      margin-top: 3px;
+      padding: 0 2px;
+      font-variant-numeric: tabular-nums;
+    }
+    .preset-pills {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .preset-pill {
+      padding: 6px 4px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-tertiary);
+      color: var(--text-dim);
+      font-size: 11px;
+      font-weight: 500;
+      font-family: inherit;
+      cursor: pointer;
+      text-align: center;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+    .preset-pill:not(:disabled):hover {
+      background: #2b2b32;
+      color: var(--text);
+    }
+    .preset-pill.active {
+      background: var(--accent-dim);
+      border-color: rgba(34, 197, 94, 0.45);
+      color: #86efac;
+      font-weight: 600;
+    }
+    .preset-pill:disabled { opacity: 0.45; cursor: not-allowed; }
+    .shortcut-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .shortcut-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--text-dim);
+    }
+    kbd {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 26px;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: var(--bg-primary);
+      border: 1px solid var(--border);
+      box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      font-weight: 600;
     }
 
     .actions { display: flex; gap: 10px; }
@@ -493,14 +738,20 @@
       margin-top: 12px;
       display: none;
     }
+    @keyframes msgIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
     .message.success {
       display: block;
+      animation: msgIn 0.18s ease-out;
       background: var(--accent-dim);
       border: 1px solid rgba(34, 197, 94, 0.3);
       color: #86efac;
     }
     .message.error {
       display: block;
+      animation: msgIn 0.18s ease-out;
       background: var(--danger-dim);
       border: 1px solid rgba(239, 68, 68, 0.35);
       color: #fca5a5;
@@ -728,27 +979,49 @@
       <div class="focus-reticle hidden" id="focusReticle"></div>
       <div class="preview-overlay" id="previewOverlay">
         <div class="preview-empty-card">
-          <div class="preview-icon">📹</div>
-          <div class="preview-text" id="previewText">Camera preview will appear here when streaming</div>
+          <div class="preview-icon-ring" id="previewIconRing"><img src="icon.png" alt="PopDroidCam" class="preview-logo-img"></div>
+          <div class="preview-title" id="previewTitle">Camera Standby</div>
+          <div class="preview-text" id="previewText">Preview starts automatically when you start the camera</div>
+          <div class="preview-progress hidden" id="previewProgressBar"><div class="preview-progress-fill"></div></div>
+          <div class="preview-readiness" id="previewReadiness">
+            <div class="readiness-row">
+              <span class="readiness-label">📱 Phone</span>
+              <span class="readiness-val muted" id="standbyPhoneVal">No device</span>
+            </div>
+            <div class="readiness-row">
+              <span class="readiness-label">📷 Camera</span>
+              <span class="readiness-val muted" id="standbyCameraVal">Not detected</span>
+            </div>
+            <div class="readiness-row">
+              <span class="readiness-label">🎬 Output</span>
+              <span class="readiness-val" id="standbyOutputVal">Virtual Webcam</span>
+            </div>
+          </div>
+          <div class="preview-hint" id="previewHint">Select your lens &amp; resolution on the right, then click ▶ Start Camera.</div>
           <div class="preview-overlay-actions">
-            <button class="preview-btn primary" id="enablePreviewBtn" onclick="requestCameraAccess()">Enable Preview</button>
-            <button class="preview-btn" id="refreshPreviewBtn" onclick="retryPreview()">🔄 Refresh</button>
+            <button class="preview-btn primary hidden" id="refreshPreviewBtn" onclick="retryPreview()">🔄 Resume Preview</button>
           </div>
         </div>
       </div>
+      <div class="preview-flash" id="previewFlash"></div>
       <div class="status-badge">
         <div class="status-dot" id="statusDot"></div>
         <span id="statusText">Checking...</span>
         <span id="statusConfig" class="config-info"></span>
+        <span id="statusStats" class="latency-badge hidden" style="margin-left:4px;"></span>
         <span id="statusLatency" class="latency-badge hidden" style="margin-left:4px;"><span class="latency-dot"></span><span id="statusLatencyText">-- ms</span></span>
       </div>
-      <button class="preview-stop-btn hidden" id="stopPreviewBtn" onclick="disablePreview()">⏹ Stop Preview</button>
+      <div class="preview-top-actions">
+        <button class="preview-stop-btn hidden" id="snapshotBtn" onclick="takeSnapshot()" title="Save a PNG snapshot to Pictures/PopDroidCam">📸 Snapshot</button>
+        <button class="preview-stop-btn hidden" id="stopPreviewBtn" onclick="disablePreview()">⏹ Pause Preview</button>
+      </div>
+      <div class="preview-bottom-bar hidden" id="previewBottomBar"></div>
     </div>
 
     <aside class="sidebar">
       <div class="sidebar-header">
         <div class="brand">
-          <span class="logo">🎥</span>
+          <img src="icon.png" alt="PopDroidCam" class="logo-img">
           <span class="title">PopDroidCam</span>
         </div>
       </div>
@@ -799,14 +1072,12 @@
           <div class="card">
             <div class="card-header">
               <div class="section-title">📷 Camera &amp; Stream</div>
+              <button class="btn btn-ghost btn-sm" id="detectCamerasBtn" onclick="detectCameras()" title="Detect available phone lenses">↻ Detect</button>
             </div>
 
             <div class="field">
               <label class="field-label">Lens</label>
-              <div class="field-row">
-                <select id="cameraSelect"><option value="">Detect first...</option></select>
-                <button class="btn btn-ghost" id="detectCamerasBtn" onclick="detectCameras()">Detect</button>
-              </div>
+              <select id="cameraSelect"><option value="">Detect first...</option></select>
             </div>
 
             <div class="grid-2">
@@ -829,30 +1100,30 @@
                 <option value="ultra">Ultra (32 Mbps)</option>
               </select>
             </div>
+
+            <div class="grid-2" style="margin-top:12px;">
+              <button type="button" class="btn btn-toggle" id="stayAwakeBtn" onclick="toggleStayAwake()" title="Keep phone screen awake while streaming">☀️ Awake: Off</button>
+              <button type="button" class="btn btn-toggle" id="screenOffBtn" onclick="toggleScreenOff()" title="Turn phone screen off while streaming to save battery">🌙 Screen Off: Off</button>
+            </div>
           </div>
 
           <div class="card">
             <div class="card-header">
-              <div class="section-title">📐 Framing &amp; Zoom</div>
+              <div class="section-title">📐 Framing &amp; Quick Controls</div>
             </div>
 
             <div class="grid-2">
-              <div class="field">
-                <label class="field-label">Rotation</label>
-                <select id="rotationSelect">
-                  <option value="0">0°</option>
-                  <option value="90">90°</option>
-                  <option value="180">180°</option>
-                  <option value="270">270°</option>
-                </select>
-              </div>
-              <div class="field">
-                <label class="field-label">Mirror</label>
-                <select id="mirrorSelect">
-                  <option value="off">Off</option>
-                  <option value="on">On</option>
-                </select>
-              </div>
+              <button type="button" class="btn btn-toggle" id="mirrorToggleBtn" onclick="toggleMirror()">🪞 Mirror: Off</button>
+              <button type="button" class="btn btn-toggle" id="homeTorchBtn" onclick="toggleTorch()" disabled title="Toggle phone flashlight (available while streaming)">🔦 Flash: Off</button>
+            </div>
+
+            <div class="field">
+              <label class="field-label">
+                <span>Rotation</span>
+                <span class="value-badge" id="rotationValueLabel">0°</span>
+              </label>
+              <input type="range" id="rotationSlider" min="0" max="270" step="90" value="0">
+              <div class="slider-ticks"><span>0°</span><span>90°</span><span>180°</span><span>270°</span></div>
             </div>
 
             <div class="field">
@@ -923,7 +1194,18 @@
           <div class="card">
             <div class="card-header">
               <div class="section-title">🎨 PC Image Tuning</div>
-              <button class="btn btn-ghost btn-sm" onclick="resetImageTuning()">↺ Reset</button>
+              <button class="btn btn-ghost btn-sm" id="resetTuningBtn" onclick="resetImageTuning()">↺ Reset</button>
+            </div>
+
+            <div id="fxTuningNotice" class="hw-status-pill hidden">
+              Live color tuning requires the Linux FX pipeline (<code>PopDroidCam-Raw</code>).
+            </div>
+
+            <div class="preset-pills" id="colorPresetRow">
+              <button type="button" class="preset-pill" data-preset="natural" onclick="applyColorPreset('natural')">Natural</button>
+              <button type="button" class="preset-pill" data-preset="bright" onclick="applyColorPreset('bright')">Bright</button>
+              <button type="button" class="preset-pill" data-preset="warm" onclick="applyColorPreset('warm')">Warm</button>
+              <button type="button" class="preset-pill" data-preset="lowlight" onclick="applyColorPreset('lowlight')">Low Light</button>
             </div>
 
             <div class="field">
@@ -956,6 +1238,20 @@
                 <span class="value-badge" id="toneBoostLabel">0%</span>
               </label>
               <input type="range" id="toneBoostSlider" min="0" max="100" step="5" value="0">
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="section-title">⌨️ Keyboard Shortcuts</div>
+            </div>
+            <div class="shortcut-list">
+              <div class="shortcut-row"><span>Start / Stop Camera</span><kbd>Space</kbd></div>
+              <div class="shortcut-row"><span>Toggle Mirror</span><kbd>M</kbd></div>
+              <div class="shortcut-row"><span>Toggle Flashlight</span><kbd>F</kbd></div>
+              <div class="shortcut-row"><span>Rotate 90°</span><kbd>R</kbd></div>
+              <div class="shortcut-row"><span>Take Snapshot</span><kbd>S</kbd></div>
+              <div class="shortcut-row"><span>Reset Focus / Metering</span><kbd>Esc</kbd></div>
             </div>
           </div>
 
@@ -1084,10 +1380,30 @@
     let pairMode = 'code';
     let qrPollTimer = null;
     let refreshDevicesPromise = null;
+    let pendingRefreshPreferredSerial = undefined;
+    let refreshDevicesPending = false;
     let detectCamerasPromise = null;
+    let detectCamerasPending = false;
     let lastConnection = null;
     let latestDevices = [];
     let manualConnectEditing = false;
+    let mirrorState = 'off';
+    let stayAwakeState = false;
+    let turnScreenOffState = false;
+    let presetsLoaded = false;
+    let savedPresets = null;
+    let intentionalStop = false;
+    let lastActiveStreamOptions = null;
+    let lastActiveDeviceType = null;
+    let autoReconnectInFlight = false;
+    let autoReconnectCancelled = false;
+    let liveStatusPollTimer = null;
+    let videoFpsHandle = null;
+    let videoFpsFrames = 0;
+    let videoFpsLastTime = 0;
+    let measuredVideoFps = null;
+    const PRESETS_STORAGE_KEY = 'popdroidcam_presets_v1';
+    const QUALITY_BITRATE_LABELS = { low: '4M', medium: '8M', high: '16M', ultra: '32M' };
     const messageTimers = {};
 
     function switchToTab(tabName) {
@@ -1119,32 +1435,113 @@
       }, isError ? 6500 : 4000);
     }
 
-    async function requestCameraAccess() {
-      try {
-        previewEnabled = true;
-        previewManuallyDisabled = false;
-        document.getElementById('enablePreviewBtn').textContent = 'Resume Preview';
-        if (runtimeInfo?.fxPreview) {
-          cameraPermission = true;
-          document.getElementById('previewText').textContent = 'Preview enabled — click ▶ Start to stream';
-          if (currentStatus.running) {
-            await startPreview();
-          }
-          return;
-        }
-        document.getElementById('previewText').textContent = 'Starting preview...';
-        if (currentStatus.running) {
-          await startPreview();
+    let previewActivityMode = 'idle';
+
+    function setPreviewActivity(mode, title, text) {
+      previewActivityMode = mode;
+      const ring = document.getElementById('previewIconRing');
+      const bar = document.getElementById('previewProgressBar');
+      const titleEl = document.getElementById('previewTitle');
+      const textEl = document.getElementById('previewText');
+      const dot = document.getElementById('statusDot');
+      const statusText = document.getElementById('statusText');
+
+      if (ring) {
+        ring.classList.remove('loading', 'error');
+        if (mode === 'loading') ring.classList.add('loading');
+        else if (mode === 'error') ring.classList.add('error');
+      }
+      if (bar) {
+        bar.classList.toggle('hidden', mode !== 'loading');
+      }
+      if (titleEl && title) titleEl.textContent = title;
+      if (textEl && text) textEl.textContent = text;
+      if (mode === 'loading' && !currentStatus.running && dot && statusText) {
+        dot.className = 'status-dot starting';
+        statusText.textContent = title || 'Starting...';
+      }
+    }
+
+    function updateStandbyInfo() {
+      const phoneEl = document.getElementById('standbyPhoneVal');
+      const camEl = document.getElementById('standbyCameraVal');
+      const outEl = document.getElementById('standbyOutputVal');
+      const titleEl = document.getElementById('previewTitle');
+      const hintEl = document.getElementById('previewHint');
+      const refreshBtn = document.getElementById('refreshPreviewBtn');
+      const bottomBar = document.getElementById('previewBottomBar');
+
+      if (phoneEl) {
+        const selectedSerial = document.getElementById('deviceSelect').value;
+        const dev = latestDevices.find(d => d.serial === selectedSerial) || latestDevices.find(d => d.state === 'device');
+        if (dev && dev.state === 'device') {
+          const bat = dev.battery !== undefined ? ` · ${dev.battery}%${dev.charging ? '⚡' : ''}` : '';
+          phoneEl.textContent = `${dev.model || dev.serial} (${dev.type === 'WiFi' ? 'Wi‑Fi' : 'USB'}${bat})`;
+          phoneEl.className = 'readiness-val ready';
+        } else if (dev) {
+          phoneEl.textContent = `${dev.model || dev.serial} (${dev.state})`;
+          phoneEl.className = 'readiness-val muted';
         } else {
-          if (!cameraPermission) {
-            const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-            stream.getTracks().forEach(t => t.stop());
-            cameraPermission = true;
-          }
-          document.getElementById('previewText').textContent = 'Preview enabled — click ▶ Start to stream';
+          phoneEl.textContent = 'No device connected';
+          phoneEl.className = 'readiness-val muted';
         }
-      } catch (e) {
-        alert('Camera permission denied. Preview will not work.');
+      }
+
+      if (camEl) {
+        const camId = document.getElementById('cameraSelect').value;
+        const res = document.getElementById('resolutionSelect').value;
+        const fps = document.getElementById('fpsSelect').value;
+        const cam = camId ? cameras[camId] : null;
+        if (cam && res && fps) {
+          const lensName = cam.label || cam.facing;
+          camEl.textContent = `${lensName} · ${res} @ ${fps}fps`;
+          camEl.className = 'readiness-val ready';
+        } else {
+          camEl.textContent = 'Not detected';
+          camEl.className = 'readiness-val muted';
+        }
+      }
+
+      if (outEl) {
+        if (runtimeInfo?.output === 'obs') {
+          outEl.textContent = 'OBS Virtual Camera';
+        } else if (runtimeInfo?.fxPreview) {
+          outEl.textContent = 'Virtual Webcam + Live FX';
+        } else {
+          outEl.textContent = 'Virtual Webcam (V4L2)';
+        }
+        outEl.className = 'readiness-val';
+      }
+
+      if (titleEl && previewActivityMode === 'idle') {
+        titleEl.textContent = currentStatus.running ? 'Preview Paused' : 'Camera Standby';
+      }
+      if (hintEl) {
+        hintEl.textContent = currentStatus.running
+          ? 'Your virtual webcam is still streaming to Zoom / OBS / Meet.'
+          : 'Select your lens & resolution on the right, then click ▶ Start Camera.';
+      }
+      if (refreshBtn) {
+        refreshBtn.classList.toggle('hidden', !currentStatus.running);
+      }
+
+      if (bottomBar) {
+        if (!currentStatus.running) {
+          bottomBar.classList.add('hidden');
+          bottomBar.innerHTML = '';
+        } else {
+          const opts = getStreamOptions();
+          const parts = [`<strong>${opts.resolution || '-'}</strong> @ ${opts.fps || '-'}fps`];
+          if (opts.rotation && opts.rotation !== '0') parts.push(`${opts.rotation}°`);
+          if (opts.mirror === 'on') parts.push('Mirrored');
+          if (opts.zoom && opts.zoom !== '1.0x' && opts.zoom !== '1x') parts.push(`Zoom ${opts.zoom}`);
+          if (hwCaps?.ok && hwCaps.torch) parts.push('🔦 Flash On');
+          if (hwCaps?.ok && (hwCaps.afRegionsAvail || hwCaps.aeRegionsAvail)) {
+            parts.push('🎯 Click preview to focus');
+          }
+          bottomBar.innerHTML = parts.join(' &nbsp;•&nbsp; ');
+          bottomBar.classList.remove('hidden');
+        }
       }
     }
 
@@ -1153,13 +1550,14 @@
       previewManuallyDisabled = true;
       stopPreview();
       document.getElementById('previewText').textContent = 'Preview paused — camera is free for Google Meet / Zoom';
-      document.getElementById('enablePreviewBtn').textContent = 'Resume Preview';
+      updateStandbyInfo();
     }
 
     function retryPreview() {
       previewRetryCount = 0;
       previewEnabled = true;
       previewManuallyDisabled = false;
+      document.getElementById('previewText').textContent = 'Reconnecting preview...';
       void startPreview();
     }
 
@@ -1199,8 +1597,10 @@
             if (canvasEl.classList.contains('hidden')) {
               videoEl.classList.add('hidden');
               canvasEl.classList.remove('hidden');
+              setPreviewActivity('idle');
               document.getElementById('previewOverlay').classList.add('hidden');
               document.getElementById('stopPreviewBtn').classList.remove('hidden');
+              document.getElementById('snapshotBtn').classList.remove('hidden');
             }
           });
         }
@@ -1255,8 +1655,11 @@
             };
           }
           videoEl.srcObject = previewStream;
+          startVideoFpsMonitor(videoEl);
+          setPreviewActivity('idle');
           document.getElementById('previewOverlay').classList.add('hidden');
           document.getElementById('stopPreviewBtn').classList.remove('hidden');
+          document.getElementById('snapshotBtn').classList.remove('hidden');
           previewRetryCount = 0;
         } else if (currentStatus.running && previewEnabled && previewRetryCount < MAX_PREVIEW_RETRIES) {
           previewRetryCount++;
@@ -1289,11 +1692,192 @@
         previewStream.getTracks().forEach(t => t.stop());
         previewStream = null;
       }
+      stopVideoFpsMonitor();
       document.getElementById('previewVideo').srcObject = null;
       document.getElementById('previewVideo').classList.remove('hidden');
       document.getElementById('previewCanvas').classList.add('hidden');
       document.getElementById('previewOverlay').classList.remove('hidden');
       document.getElementById('stopPreviewBtn').classList.add('hidden');
+      document.getElementById('snapshotBtn').classList.add('hidden');
+    }
+
+    function startVideoFpsMonitor(videoEl) {
+      stopVideoFpsMonitor();
+      if (!videoEl || typeof videoEl.requestVideoFrameCallback !== 'function') return;
+      videoFpsFrames = 0;
+      videoFpsLastTime = performance.now();
+      const onFrame = (now) => {
+        if (!previewStream || !currentStatus.running) {
+          videoFpsHandle = null;
+          return;
+        }
+        videoFpsFrames++;
+        const elapsed = now - videoFpsLastTime;
+        if (elapsed >= 1000) {
+          measuredVideoFps = (videoFpsFrames * 1000) / elapsed;
+          videoFpsFrames = 0;
+          videoFpsLastTime = now;
+          renderStreamStats(currentStatus);
+        }
+        videoFpsHandle = videoEl.requestVideoFrameCallback(onFrame);
+      };
+      videoFpsHandle = videoEl.requestVideoFrameCallback(onFrame);
+    }
+
+    function stopVideoFpsMonitor() {
+      const videoEl = document.getElementById('previewVideo');
+      if (videoFpsHandle !== null && videoEl && typeof videoEl.cancelVideoFrameCallback === 'function') {
+        try {
+          videoEl.cancelVideoFrameCallback(videoFpsHandle);
+        } catch {}
+      }
+      videoFpsHandle = null;
+      measuredVideoFps = null;
+    }
+
+    function renderStreamStats(status) {
+      const el = document.getElementById('statusStats');
+      if (!el) return;
+      if (!status || !status.running) {
+        el.className = 'latency-badge hidden';
+        el.textContent = '';
+        return;
+      }
+      const cfg = status.config || {};
+      const targetFps = Number.parseFloat(cfg.fps || '30') || 30;
+      const qualityKey = cfg.quality || 'high';
+      const bitrate = QUALITY_BITRATE_LABELS[qualityKey] || '16M';
+      const fxStats = status.stats;
+      const actualFps = fxStats && typeof fxStats.fps === 'number'
+        ? fxStats.fps
+        : measuredVideoFps;
+      const dropped = fxStats && typeof fxStats.dropped === 'number' ? fxStats.dropped : null;
+
+      const fpsText = actualFps !== null && Number.isFinite(actualFps)
+        ? `${actualFps.toFixed(1)} fps`
+        : `${targetFps} fps`;
+      const dropText = dropped !== null && dropped > 0 ? ` · ${dropped} drop` : '';
+      el.textContent = `${fpsText} · ${bitrate}${dropText}`;
+
+      let cls = 'good';
+      if (actualFps !== null && Number.isFinite(actualFps)) {
+        if (actualFps < targetFps * 0.55 || (dropped !== null && dropped > 10)) cls = 'high';
+        else if (actualFps < targetFps * 0.85 || (dropped !== null && dropped > 0)) cls = 'fair';
+      }
+      el.className = `latency-badge ${cls}`;
+      el.title = dropped !== null
+        ? `Actual: ${fpsText}, Target: ${targetFps} fps, Bitrate: ${bitrate}bps, Dropped frames: ${dropped}`
+        : `Bitrate: ${bitrate}bps`;
+    }
+
+    async function takeSnapshot() {
+      const videoEl = document.getElementById('previewVideo');
+      const canvasEl = document.getElementById('previewCanvas');
+      const flashEl = document.getElementById('previewFlash');
+      let dataUrl = '';
+
+      try {
+        if (!canvasEl.classList.contains('hidden') && canvasEl.width > 0 && canvasEl.height > 0) {
+          dataUrl = canvasEl.toDataURL('image/png');
+        } else if (videoEl && videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
+          const tmp = document.createElement('canvas');
+          tmp.width = videoEl.videoWidth;
+          tmp.height = videoEl.videoHeight;
+          const ctx = tmp.getContext('2d');
+          if (ctx) {
+            ctx.drawImage(videoEl, 0, 0, tmp.width, tmp.height);
+            dataUrl = tmp.toDataURL('image/png');
+          }
+        }
+      } catch {
+        dataUrl = '';
+      }
+
+      if (!dataUrl) {
+        showMessage('cameraMessage', 'Start preview to capture a snapshot', true);
+        return;
+      }
+
+      if (flashEl) {
+        flashEl.classList.add('active');
+        setTimeout(() => flashEl.classList.remove('active'), 40);
+      }
+
+      try {
+        const res = await api.saveSnapshot(dataUrl);
+        if (res && res.success) {
+          showMessage('cameraMessage', `Snapshot saved: ${res.fileName || res.filePath}`);
+        } else {
+          showMessage('cameraMessage', res?.error || 'Failed to save snapshot', true);
+        }
+      } catch (e) {
+        showMessage('cameraMessage', 'Failed to save snapshot', true);
+      }
+    }
+
+    function syncLiveStatusPolling(running) {
+      if (running) {
+        if (!liveStatusPollTimer) {
+          liveStatusPollTimer = setInterval(() => {
+            if (!document.hidden && !isSwitching) {
+              void refreshStatus(true);
+            }
+          }, 1000);
+        }
+      } else if (liveStatusPollTimer) {
+        clearInterval(liveStatusPollTimer);
+        liveStatusPollTimer = null;
+      }
+    }
+
+    function cancelAutoReconnect() {
+      autoReconnectCancelled = true;
+    }
+
+    async function attemptWirelessReconnect() {
+      if (autoReconnectInFlight || !lastActiveStreamOptions) return;
+      autoReconnectInFlight = true;
+      autoReconnectCancelled = false;
+      const opts = { ...lastActiveStreamOptions };
+
+      try {
+        for (let attempt = 1; attempt <= 3; attempt++) {
+          if (autoReconnectCancelled || intentionalStop || currentStatus.running) return;
+          showMessage('cameraMessage', `Wireless stream dropped — reconnecting (${attempt}/3)...`, true);
+          setPreviewActivity('loading', 'Reconnecting Wireless', `Wireless stream dropped — reconnecting (${attempt}/3)...`);
+
+          await refreshDevices(opts.serial);
+          const ready = latestDevices.some(d => d.serial === opts.serial && d.state === 'device');
+          if (!ready && opts.serial && opts.serial.includes(':')) {
+            const lastColon = opts.serial.lastIndexOf(':');
+            const ip = opts.serial.slice(0, lastColon);
+            const port = opts.serial.slice(lastColon + 1);
+            if (ip && /^\d+$/.test(port)) {
+              await api.adbConnectDetailed(ip, port);
+              await refreshDevices(opts.serial);
+            }
+          }
+
+          if (autoReconnectCancelled || intentionalStop) return;
+          const res = await api.startStream(opts);
+          if (res && res.success) {
+            previewEnabled = true;
+            previewManuallyDisabled = false;
+            showMessage('cameraMessage', 'Wireless camera reconnected!');
+            await refreshStatus(true);
+            void refreshHardwareControls();
+            setTimeout(() => { void startPreview(); }, 250);
+            return;
+          }
+          await new Promise(r => setTimeout(r, 1800));
+        }
+        if (!autoReconnectCancelled && !intentionalStop) {
+          showMessage('cameraMessage', 'Wireless connection lost. Check Wi‑Fi and click Start Camera.', true);
+          setPreviewActivity('error', 'Wireless Disconnected', 'Wireless connection lost. Check Wi‑Fi and click ▶ Start Camera.');
+        }
+      } finally {
+        autoReconnectInFlight = false;
+      }
     }
 
     async function refreshStatus(skipAutoPreview = false) {
@@ -1318,6 +1902,8 @@
           cfg.textContent = `• ${status.config.res} @ ${status.config.fps}fps${qualityText}${rotationText}${mirrorText}${zoomText}`;
           startBtn.classList.add('hidden');
           stopBtn.classList.remove('hidden');
+          syncLiveStatusPolling(true);
+          renderStreamStats(status);
           if (!skipAutoPreview && !wasRunning && !previewManuallyDisabled) {
             previewEnabled = true;
             setTimeout(startPreview, 350);
@@ -1328,14 +1914,28 @@
           cfg.textContent = '';
           startBtn.classList.remove('hidden');
           stopBtn.classList.add('hidden');
-          if (wasRunning && !skipAutoPreview) {
+          syncLiveStatusPolling(false);
+          renderStreamStats(status);
+          if (wasRunning) {
             previewEnabled = false;
             previewManuallyDisabled = false;
             stopPreview();
-            document.getElementById('previewText').textContent = 'Camera preview will appear here when streaming';
-            document.getElementById('enablePreviewBtn').textContent = 'Enable Preview';
+            applyHardwareStateToUI(null);
+            if (!intentionalStop && !isSwitching) {
+              if (lastActiveDeviceType === 'WiFi' && lastActiveStreamOptions) {
+                void attemptWirelessReconnect();
+              } else if (lastActiveDeviceType === 'USB') {
+                showMessage('cameraMessage', 'USB camera stream stopped (device disconnected).', true);
+                document.getElementById('previewText').textContent = 'USB device disconnected';
+              } else {
+                document.getElementById('previewText').textContent = 'Preview starts automatically when you start the camera';
+              }
+            } else {
+              document.getElementById('previewText').textContent = 'Preview starts automatically when you start the camera';
+            }
           }
         }
+        updateStandbyInfo();
       } catch (e) {
         console.error('Error refreshing status:', e);
       }
@@ -1551,22 +2151,18 @@
       }
 
       const hasUsbDevice = authorized.some(d => d.type === 'USB');
-      if (!hasUsbDevice && lastConnection && lastConnection.ip && lastConnection.port) {
+      const hasWifiDevice = authorized.some(d => d.type === 'WiFi');
+      if (!hasUsbDevice && !hasWifiDevice && lastConnection && lastConnection.ip && lastConnection.port) {
         const target = `${lastConnection.ip}:${lastConnection.port}`;
-        const alreadyConnected = authorized.some(d => d.serial === target);
-        if (!alreadyConnected) {
-          document.getElementById('homeQuickConnectTarget').textContent = lastConnection.model
-            ? `${lastConnection.model} · ${target}`
-            : target;
-          document.getElementById('homeQuickConnectSub').textContent = authorized.length > 0
-            ? 'Switch to last Wi‑Fi device'
-            : 'Last connected Wi‑Fi device';
-          const qBtn = document.getElementById('homeQuickConnectBtn');
-          if (!qBtn.disabled) {
-            qBtn.textContent = `Connect`;
-          }
-          quickCard.classList.remove('hidden');
+        document.getElementById('homeQuickConnectTarget').textContent = lastConnection.model
+          ? `${lastConnection.model} · ${target}`
+          : target;
+        document.getElementById('homeQuickConnectSub').textContent = 'Last connected Wi‑Fi device';
+        const qBtn = document.getElementById('homeQuickConnectBtn');
+        if (!qBtn.disabled) {
+          qBtn.textContent = `Connect`;
         }
+        quickCard.classList.remove('hidden');
       }
     }
 
@@ -1596,6 +2192,17 @@
           usbBanner.className = 'status-banner success';
           usbBanner.innerHTML = '<div class="status-banner-title">🔌 Connected via USB</div><div><strong id="connectUsbDeviceNames"></strong> is connected over USB. Wireless connection is not needed.</div>';
           document.getElementById('connectUsbDeviceNames').textContent = usbNames;
+        }
+        if (wirelessCard) wirelessCard.classList.add('hidden');
+        return;
+      }
+
+      if (hasWifiDevice) {
+        const wifiNames = wifiDevices.map(d => d.model ? `${d.model} (${d.serial})` : d.serial).join(', ');
+        if (usbBanner) {
+          usbBanner.className = 'status-banner success';
+          usbBanner.innerHTML = '<div class="status-banner-title">📶 Connected via Wireless ADB</div><div><strong id="connectWifiDeviceNames"></strong> is connected and ready to stream.</div>';
+          document.getElementById('connectWifiDeviceNames').textContent = wifiNames;
         }
         if (wirelessCard) wirelessCard.classList.add('hidden');
         return;
@@ -1698,13 +2305,18 @@
 
       renderCameraConnectionState(devices);
       renderSavedConnectionUi();
+      updateStandbyInfo();
 
       const shouldDetect = selectedAuthorized && (autoDetect || !prevAuthorized || sel.value !== prevSerial);
       return shouldDetect;
     }
 
     async function refreshDevices(preferredSerial) {
-      if (refreshDevicesPromise) return refreshDevicesPromise;
+      if (refreshDevicesPromise) {
+        refreshDevicesPending = true;
+        if (preferredSerial !== undefined) pendingRefreshPreferredSerial = preferredSerial;
+        return refreshDevicesPromise;
+      }
       refreshDevicesPromise = (async () => {
         const sel = document.getElementById('deviceSelect');
         const btn = document.getElementById('refreshDevicesBtn');
@@ -1736,6 +2348,13 @@
           sel.disabled = false;
           refreshDevicesPromise = null;
         }
+        if (refreshDevicesPending) {
+          const nextPreferred = pendingRefreshPreferredSerial;
+          refreshDevicesPending = false;
+          pendingRefreshPreferredSerial = undefined;
+          await refreshDevices(nextPreferred);
+          return;
+        }
         if (shouldDetect) {
           await detectCameras();
         }
@@ -1744,7 +2363,10 @@
     }
 
     async function detectCameras() {
-      if (detectCamerasPromise) return detectCamerasPromise;
+      if (detectCamerasPromise) {
+        detectCamerasPending = true;
+        return detectCamerasPromise;
+      }
       detectCamerasPromise = (async () => {
         const serial = document.getElementById('deviceSelect').value || undefined;
         const selectedDevice = latestDevices.find(d => d.serial === serial);
@@ -1784,28 +2406,37 @@
           });
           camSel.onchange = () => {
             updateCameraOpts();
+            savePresets();
             scheduleLiveSwitch();
           };
-          camSel.value = ids.find(id => cameras[id].facing === 'back') || ids[0];
-          updateCameraOpts();
+          const savedCamId = savedPresets?.cameraId;
+          camSel.value = (savedCamId && cameras[savedCamId])
+            ? savedCamId
+            : (ids.find(id => cameras[id].facing === 'back') || ids[0]);
+          updateCameraOpts(true);
         } catch (e) {
           camSel.innerHTML = '<option value="">Error</option>';
           resSel.innerHTML = '<option value="">-</option>';
           fpsSel.innerHTML = '<option value="">-</option>';
           console.error('Error detecting cameras:', e);
         } finally {
-          btn.innerHTML = 'Detect';
+          btn.innerHTML = '↻ Detect';
           btn.disabled = false;
           camSel.disabled = false;
           resSel.disabled = false;
           fpsSel.disabled = false;
           detectCamerasPromise = null;
+          updateStandbyInfo();
+        }
+        if (detectCamerasPending) {
+          detectCamerasPending = false;
+          await detectCameras();
         }
       })();
       return detectCamerasPromise;
     }
 
-    function updateFpsOpts(preserveCurrent = false) {
+    function updateFpsOpts(preserveCurrent = false, preferSaved = false) {
       const id = document.getElementById('cameraSelect').value;
       const res = document.getElementById('resolutionSelect').value;
       const fpsSel = document.getElementById('fpsSelect');
@@ -1814,25 +2445,28 @@
       const prev = preserveCurrent ? fpsSel.value : '';
       const standardFps = cam.fps || [];
       const hsFps = (cam.highSpeedFps && res && cam.highSpeedFps[res]) ? cam.highSpeedFps[res] : [];
-      const allFps = Array.from(new Set([...standardFps, ...hsFps]))
+      const supports60ViaHs = !standardFps.includes('60') && !hsFps.includes('60') && hsFps.some(f => Number(f) >= 120 && Number(f) % 60 === 0);
+      const allFps = Array.from(new Set([...standardFps, ...hsFps, ...(supports60ViaHs ? ['60'] : [])]))
         .sort((a, b) => Number(a) - Number(b));
 
       fpsSel.innerHTML = '';
       allFps.forEach(f => {
         const opt = document.createElement('option');
         opt.value = f;
-        const isHsOnly = !standardFps.includes(f) && hsFps.includes(f);
+        const isHsOnly = (!standardFps.includes(f) && hsFps.includes(f)) || (f === '60' && supports60ViaHs);
         opt.textContent = isHsOnly ? `${f} fps (High-Speed)` : `${f} fps`;
         fpsSel.appendChild(opt);
       });
       if (prev && allFps.includes(prev)) {
         fpsSel.value = prev;
+      } else if (preferSaved && savedPresets?.fps && allFps.includes(savedPresets.fps)) {
+        fpsSel.value = savedPresets.fps;
       } else {
         fpsSel.value = standardFps.find(f => f === '30') || allFps.find(f => f === '30') || standardFps[standardFps.length - 1] || allFps[allFps.length - 1];
       }
     }
 
-    function updateCameraOpts() {
+    function updateCameraOpts(preferSaved = false) {
       const id = document.getElementById('cameraSelect').value;
       const resSel = document.getElementById('resolutionSelect');
       if (!id || !cameras[id]) return;
@@ -1845,8 +2479,12 @@
         opt.textContent = r + (pref.includes(r) ? ' ★' : '');
         resSel.appendChild(opt);
       });
-      resSel.value = cam.resolutions.find(r => r === '1920x1080') || cam.resolutions[0];
-      updateFpsOpts(false);
+      if (preferSaved && savedPresets?.resolution && cam.resolutions.includes(savedPresets.resolution)) {
+        resSel.value = savedPresets.resolution;
+      } else {
+        resSel.value = cam.resolutions.find(r => r === '1920x1080') || cam.resolutions[0];
+      }
+      updateFpsOpts(false, preferSaved);
     }
 
     function formatZoomValue(raw) {
@@ -1857,6 +2495,176 @@
     function updateZoomLabel() {
       const slider = document.getElementById('zoomSlider');
       document.getElementById('zoomValueLabel').textContent = formatZoomValue(slider.value);
+    }
+
+    function updateRotationLabel() {
+      const slider = document.getElementById('rotationSlider');
+      document.getElementById('rotationValueLabel').textContent = `${slider.value}°`;
+    }
+
+    function updateMirrorButton() {
+      const btn = document.getElementById('mirrorToggleBtn');
+      if (!btn) return;
+      const isOn = mirrorState === 'on';
+      btn.textContent = isOn ? '🪞 Mirror: On' : '🪞 Mirror: Off';
+      btn.className = isOn ? 'btn btn-toggle active' : 'btn btn-toggle';
+    }
+
+    function toggleMirror() {
+      mirrorState = mirrorState === 'on' ? 'off' : 'on';
+      updateMirrorButton();
+      savePresets();
+      scheduleLiveEffects();
+    }
+
+    function updatePowerButtons() {
+      const awakeBtn = document.getElementById('stayAwakeBtn');
+      const offBtn = document.getElementById('screenOffBtn');
+      if (awakeBtn) {
+        awakeBtn.textContent = stayAwakeState ? '☀️ Awake: On' : '☀️ Awake: Off';
+        awakeBtn.className = stayAwakeState ? 'btn btn-toggle active' : 'btn btn-toggle';
+      }
+      if (offBtn) {
+        offBtn.textContent = turnScreenOffState ? '🌙 Screen Off: On' : '🌙 Screen Off: Off';
+        offBtn.className = turnScreenOffState ? 'btn btn-toggle active' : 'btn btn-toggle';
+      }
+    }
+
+    function toggleStayAwake() {
+      stayAwakeState = !stayAwakeState;
+      if (stayAwakeState) turnScreenOffState = false;
+      updatePowerButtons();
+      savePresets();
+      if (currentStatus.running && api.setPowerMode) {
+        void api.setPowerMode({ stayAwake: stayAwakeState, turnScreenOff: turnScreenOffState });
+      }
+    }
+
+    function toggleScreenOff() {
+      turnScreenOffState = !turnScreenOffState;
+      if (turnScreenOffState) stayAwakeState = false;
+      updatePowerButtons();
+      savePresets();
+      if (currentStatus.running && api.setPowerMode) {
+        void api.setPowerMode({ stayAwake: stayAwakeState, turnScreenOff: turnScreenOffState });
+      }
+    }
+
+    function savePresets() {
+      if (!presetsLoaded) return;
+      try {
+        const payload = {
+          cameraId: document.getElementById('cameraSelect').value || undefined,
+          resolution: document.getElementById('resolutionSelect').value || undefined,
+          fps: document.getElementById('fpsSelect').value || undefined,
+          quality: document.getElementById('qualitySelect').value || 'high',
+          rotation: document.getElementById('rotationSlider').value || '0',
+          mirror: mirrorState,
+          zoom: document.getElementById('zoomSlider').value || '1',
+          brightness: document.getElementById('brightnessSlider').value || '0',
+          contrast: document.getElementById('contrastSlider').value || '1',
+          saturation: document.getElementById('saturationSlider').value || '1',
+          toneBoost: document.getElementById('toneBoostSlider').value || '0',
+          stayAwake: stayAwakeState,
+          turnScreenOff: turnScreenOffState,
+        };
+        localStorage.setItem(PRESETS_STORAGE_KEY, JSON.stringify(payload));
+        savedPresets = payload;
+      } catch {}
+    }
+
+    function loadPresets() {
+      try {
+        const raw = localStorage.getItem(PRESETS_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            savedPresets = parsed;
+            if (['low', 'medium', 'high', 'ultra'].includes(parsed.quality)) {
+              document.getElementById('qualitySelect').value = parsed.quality;
+            }
+            if (['0', '90', '180', '270'].includes(String(parsed.rotation))) {
+              document.getElementById('rotationSlider').value = String(parsed.rotation);
+            }
+            if (parsed.mirror === 'on' || parsed.mirror === 'off') {
+              mirrorState = parsed.mirror;
+            }
+            const z = Number.parseFloat(parsed.zoom);
+            if (Number.isFinite(z) && z >= 1 && z <= 4) {
+              document.getElementById('zoomSlider').value = String(z);
+            }
+            const b = Number.parseFloat(parsed.brightness);
+            if (Number.isFinite(b) && b >= -50 && b <= 50) {
+              document.getElementById('brightnessSlider').value = String(b);
+            }
+            const c = Number.parseFloat(parsed.contrast);
+            if (Number.isFinite(c) && c >= 0.5 && c <= 2) {
+              document.getElementById('contrastSlider').value = String(c);
+            }
+            const s = Number.parseFloat(parsed.saturation);
+            if (Number.isFinite(s) && s >= 0 && s <= 2) {
+              document.getElementById('saturationSlider').value = String(s);
+            }
+            const t = Number.parseFloat(parsed.toneBoost);
+            if (Number.isFinite(t) && t >= 0 && t <= 100) {
+              document.getElementById('toneBoostSlider').value = String(t);
+            }
+            stayAwakeState = Boolean(parsed.stayAwake);
+            turnScreenOffState = !stayAwakeState && Boolean(parsed.turnScreenOff);
+          }
+        }
+      } catch {}
+      presetsLoaded = true;
+      document.addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
+        return;
+      }
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (currentStatus.running) {
+          void stopStream();
+        } else {
+          void startStream();
+        }
+        return;
+      }
+
+      const key = e.key.toLowerCase();
+      if (key === 'm') {
+        e.preventDefault();
+        toggleMirror();
+      } else if (key === 'f') {
+        if (currentStatus.running && hwCaps?.ok && hwCaps.flashAvail) {
+          e.preventDefault();
+          toggleTorch();
+        }
+      } else if (key === 'r') {
+        e.preventDefault();
+        const slider = document.getElementById('rotationSlider');
+        const next = (Number.parseInt(slider.value, 10) + 90) % 360;
+        slider.value = String(next);
+        scheduleLiveEffects();
+      } else if (key === 's') {
+        if (currentStatus.running && previewEnabled) {
+          e.preventDefault();
+          void takeSnapshot();
+        }
+      } else if (e.key === 'Escape') {
+        if (currentStatus.running && hwCaps?.ok && (hwCaps.afRegionsAvail || hwCaps.aeRegionsAvail)) {
+          e.preventDefault();
+          resetMetering();
+        }
+      }
+    });
+
+    updateRotationLabel();
+      updateZoomLabel();
+      updateMirrorButton();
+      updateImageLabels();
+      updatePowerButtons();
     }
 
     function updateImageLabels() {
@@ -1876,33 +2684,92 @@
       const fps = document.getElementById('fpsSelect').value;
       const cam = cameras[cameraId];
       const hsList = cam?.highSpeedFps?.[resolution] ?? [];
-      const highSpeed = Boolean(cam && fps && !cam.fps.includes(fps) && hsList.includes(fps));
+      const isDirectHs = Boolean(cam && fps && !cam.fps.includes(fps) && hsList.includes(fps));
+      const hs60Source = (fps === '60' && cam && !cam.fps.includes('60') && !hsList.includes('60'))
+        ? hsList.find(f => Number(f) >= 120 && Number(f) % 60 === 0)
+        : undefined;
+      const highSpeed = isDirectHs || Boolean(hs60Source);
+      const captureFps = hs60Source || undefined;
       return {
         serial: document.getElementById('deviceSelect').value || undefined,
         cameraId,
         resolution,
         fps,
+        captureFps,
         highSpeed,
-        rotation: document.getElementById('rotationSelect').value,
+        rotation: document.getElementById('rotationSlider').value,
         quality: document.getElementById('qualitySelect').value,
-        mirror: document.getElementById('mirrorSelect').value,
+        mirror: mirrorState,
         zoom: formatZoomValue(document.getElementById('zoomSlider').value),
         brightness: Number.parseFloat(document.getElementById('brightnessSlider').value) || 0,
         contrast: Number.parseFloat(document.getElementById('contrastSlider').value) || 1,
         saturation: Number.parseFloat(document.getElementById('saturationSlider').value) || 1,
         toneBoost: (Number.parseFloat(document.getElementById('toneBoostSlider').value) || 0) / 100,
+        stayAwake: stayAwakeState,
+        turnScreenOff: turnScreenOffState,
       };
     }
 
     function scheduleLiveEffects() {
+      document.addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
+        return;
+      }
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (currentStatus.running) {
+          void stopStream();
+        } else {
+          void startStream();
+        }
+        return;
+      }
+
+      const key = e.key.toLowerCase();
+      if (key === 'm') {
+        e.preventDefault();
+        toggleMirror();
+      } else if (key === 'f') {
+        if (currentStatus.running && hwCaps?.ok && hwCaps.flashAvail) {
+          e.preventDefault();
+          toggleTorch();
+        }
+      } else if (key === 'r') {
+        e.preventDefault();
+        const slider = document.getElementById('rotationSlider');
+        const next = (Number.parseInt(slider.value, 10) + 90) % 360;
+        slider.value = String(next);
+        scheduleLiveEffects();
+      } else if (key === 's') {
+        if (currentStatus.running && previewEnabled) {
+          e.preventDefault();
+          void takeSnapshot();
+        }
+      } else if (e.key === 'Escape') {
+        if (currentStatus.running && hwCaps?.ok && (hwCaps.afRegionsAvail || hwCaps.aeRegionsAvail)) {
+          e.preventDefault();
+          resetMetering();
+        }
+      }
+    });
+
+    updateRotationLabel();
       updateZoomLabel();
+      updateMirrorButton();
       updateImageLabels();
+      syncColorPresetUI();
+      updateStandbyInfo();
+      savePresets();
       if (!currentStatus.running) return;
       if (effectsDebounceTimer) clearTimeout(effectsDebounceTimer);
+      const delayMs = runtimeInfo?.fxPreview ? 20 : 250;
       effectsDebounceTimer = setTimeout(() => {
         effectsDebounceTimer = null;
         void applyLiveEffects();
-      }, 20);
+      }, delayMs);
     }
 
     async function applyLiveEffects() {
@@ -1914,19 +2781,57 @@
           await refreshStatus(true);
           return;
         }
-        // Fallback for non-FX mode (e.g. Windows OBS or single-v4l2 fallback).
-        await applyLiveSettings();
+        // Fallback for non-FX mode: only restart scrcpy if rotation, mirror, or zoom changed.
+        const cfg = currentStatus.config || {};
+        const needsRestart =
+          (cfg.rotation || '0') !== rotation ||
+          (cfg.mirror || 'off') !== mirror ||
+          (cfg.zoom || '1x') !== zoom;
+        if (needsRestart) {
+          await applyLiveSettings();
+        }
       } catch (e) {
         console.error('Error updating live effects:', e);
       }
     }
 
-    function resetImageTuning() {
-      document.getElementById('brightnessSlider').value = '0';
-      document.getElementById('contrastSlider').value = '1';
-      document.getElementById('saturationSlider').value = '1';
-      document.getElementById('toneBoostSlider').value = '0';
+    const COLOR_PRESETS = {
+      natural: { brightness: 0, contrast: 1, saturation: 1, toneBoost: 0 },
+      bright: { brightness: 8, contrast: 1.08, saturation: 1.05, toneBoost: 15 },
+      warm: { brightness: 4, contrast: 1.05, saturation: 1.18, toneBoost: 10 },
+      lowlight: { brightness: 22, contrast: 1.15, saturation: 0.95, toneBoost: 45 },
+    };
+
+    function syncColorPresetUI() {
+      const b = Number.parseFloat(document.getElementById('brightnessSlider').value) || 0;
+      const c = Number.parseFloat(document.getElementById('contrastSlider').value) || 1;
+      const s = Number.parseFloat(document.getElementById('saturationSlider').value) || 1;
+      const t = Number.parseFloat(document.getElementById('toneBoostSlider').value) || 0;
+      document.querySelectorAll('#colorPresetRow .preset-pill').forEach(btn => {
+        const p = COLOR_PRESETS[btn.dataset.preset];
+        const match = Boolean(
+          p &&
+          Math.abs(b - p.brightness) < 0.5 &&
+          Math.abs(c - p.contrast) < 0.02 &&
+          Math.abs(s - p.saturation) < 0.02 &&
+          Math.abs(t - p.toneBoost) < 1
+        );
+        btn.classList.toggle('active', match);
+      });
+    }
+
+    function applyColorPreset(name) {
+      const p = COLOR_PRESETS[name];
+      if (!p) return;
+      document.getElementById('brightnessSlider').value = String(p.brightness);
+      document.getElementById('contrastSlider').value = String(p.contrast);
+      document.getElementById('saturationSlider').value = String(p.saturation);
+      document.getElementById('toneBoostSlider').value = String(p.toneBoost);
       scheduleLiveEffects();
+    }
+
+    function resetImageTuning() {
+      applyColorPreset('natural');
     }
 
     function applyHardwareStateToUI(caps) {
@@ -1948,19 +2853,25 @@
       const hdrBtn = document.getElementById('hdrBtn');
       const stabBtn = document.getElementById('stabBtn');
       const torchBtn = document.getElementById('torchBtn');
+      const homeTorchBtn = document.getElementById('homeTorchBtn');
 
       if (!caps || !caps.ok) {
         statusEl.className = 'hw-status-pill';
         statusEl.textContent = currentStatus.running
           ? (caps?.error || 'Hardware controls unavailable for this stream.')
           : 'Start the camera to enable hardware lens, focus, exposure & HDR controls.';
-        [afSel, triggerBtn, lockBtn, meteringResetBtn, focusSlider, evSlider, aeLockBtn, awbLockBtn, hdrBtn, stabBtn, torchBtn].forEach(el => {
-          el.disabled = true;
+        [afSel, triggerBtn, lockBtn, meteringResetBtn, focusSlider, evSlider, aeLockBtn, awbLockBtn, hdrBtn, stabBtn, torchBtn, homeTorchBtn].forEach(el => {
+          if (el) el.disabled = true;
         });
+        if (homeTorchBtn) {
+          homeTorchBtn.textContent = '🔦 Flash: Off';
+          homeTorchBtn.className = 'btn btn-toggle';
+        }
         previewVideo.classList.remove('tap-focus-ready');
         previewCanvas.classList.remove('tap-focus-ready');
         focusReticle.classList.add('hidden');
         focusLabel.textContent = 'Auto';
+        updateStandbyInfo();
         return;
       }
 
@@ -2015,24 +2926,39 @@
       evLabel.textContent = evVal > 0 ? `+${evVal}` : `${evVal}`;
 
       aeLockBtn.disabled = !caps.aeLockAvail;
+      aeLockBtn.title = caps.aeLockAvail ? 'Lock Auto-Exposure' : 'Not supported by this lens';
       aeLockBtn.textContent = caps.aeLock ? '🔒 AE Locked' : '🔓 Lock AE';
       aeLockBtn.className = caps.aeLock ? 'btn btn-primary' : 'btn btn-ghost';
 
       awbLockBtn.disabled = !caps.awbLockAvail;
+      awbLockBtn.title = caps.awbLockAvail ? 'Lock White Balance' : 'Not supported by this lens';
       awbLockBtn.textContent = caps.awbLock ? '🔒 WB Locked' : '🔓 Lock WB';
       awbLockBtn.className = caps.awbLock ? 'btn btn-primary' : 'btn btn-ghost';
 
       hdrBtn.disabled = !caps.hdrAvail;
+      hdrBtn.title = caps.hdrAvail ? 'Toggle Hardware HDR' : 'Not supported by this lens';
       hdrBtn.textContent = caps.hdr ? 'HDR: On' : 'HDR: Off';
       hdrBtn.className = caps.hdr ? 'btn btn-primary' : 'btn btn-ghost';
 
       stabBtn.disabled = !caps.stabAvail;
+      stabBtn.title = caps.stabAvail ? 'Toggle Video Stabilization' : 'Not supported by this lens';
       stabBtn.textContent = caps.stab ? 'Stab: On' : 'Stab: Off';
       stabBtn.className = caps.stab ? 'btn btn-primary' : 'btn btn-ghost';
 
       torchBtn.disabled = !caps.flashAvail;
+      torchBtn.title = caps.flashAvail ? 'Toggle Phone Flashlight (F)' : 'Not supported by this lens (e.g. front camera)';
       torchBtn.textContent = caps.torch ? '🔦 On' : '🔦 Off';
       torchBtn.className = caps.torch ? 'btn btn-primary' : 'btn btn-ghost';
+
+      if (homeTorchBtn) {
+        homeTorchBtn.disabled = !caps.flashAvail;
+        homeTorchBtn.title = caps.flashAvail ? 'Toggle Phone Flashlight (F)' : 'Not supported by this lens';
+        homeTorchBtn.textContent = !caps.flashAvail
+          ? '🔦 No Flash'
+          : (caps.torch ? '🔦 Flash: On' : '🔦 Flash: Off');
+        homeTorchBtn.className = caps.torch ? 'btn btn-toggle torch-active' : 'btn btn-toggle';
+      }
+      updateStandbyInfo();
     }
 
     async function refreshHardwareControls() {
@@ -2106,28 +3032,36 @@
       stopBtn.disabled = true;
       stopPreview();
       if (shouldResumePreview) {
-        document.getElementById('previewText').textContent = 'Switching camera / settings...';
+        setPreviewActivity('loading', 'Switching Camera', 'Applying new lens & stream settings...');
       }
       showMessage('cameraMessage', 'Switching camera / settings...');
 
       try {
         const res = await api.restartStream(options);
+        if (res.success) {
+          lastActiveStreamOptions = { ...options };
+          const dev = latestDevices.find(d => d.serial === options.serial);
+          if (dev) lastActiveDeviceType = dev.type;
+        }
         await refreshStatus(true);
         if (res.success) {
           showMessage('cameraMessage', runtimeInfo?.output === 'obs' ? 'Camera window updated' : 'Updated');
           void refreshHardwareControls();
           if (shouldResumePreview && previewEnabled) {
+            setPreviewActivity('loading', 'Connecting Preview', 'Opening updated camera feed...');
             setTimeout(() => { void startPreview(); }, 350);
+          } else {
+            setPreviewActivity('idle');
           }
         } else {
           const errMsg = res.error || 'Failed to switch';
           showMessage('cameraMessage', errMsg, true);
-          document.getElementById('previewText').textContent = errMsg;
+          setPreviewActivity('error', 'Switch Failed', errMsg);
           void refreshHardwareControls();
         }
       } catch (e) {
         showMessage('cameraMessage', 'Error switching settings', true);
-        document.getElementById('previewText').textContent = 'Error switching settings';
+        setPreviewActivity('error', 'Switch Failed', 'Error switching settings');
         console.error('Error switching settings:', e);
       } finally {
         stopBtn.disabled = false;
@@ -2140,23 +3074,30 @@
     }
 
     async function startStream() {
+      cancelAutoReconnect();
+      intentionalStop = false;
       const options = getStreamOptions();
       if (!options.cameraId || !options.resolution || !options.fps) {
         showMessage('cameraMessage', 'Select camera, resolution & FPS', true);
         return;
       }
+      savePresets();
       const btn = document.getElementById('startBtn');
       btn.disabled = true;
-      btn.innerHTML = '<span class="loader"></span>';
+      btn.innerHTML = '<span class="loader"></span> Starting...';
+      setPreviewActivity('loading', 'Starting Camera', 'Waking phone camera & video encoder...');
       try {
         const res = await api.startStream(options);
         if (res.success) {
+          lastActiveStreamOptions = { ...options };
+          const dev = latestDevices.find(d => d.serial === options.serial);
+          lastActiveDeviceType = dev ? dev.type : null;
           previewEnabled = true;
           previewManuallyDisabled = false;
           if (runtimeInfo?.fxPreview) {
             cameraPermission = true;
           }
-          document.getElementById('previewText').textContent = 'Starting preview...';
+          setPreviewActivity('loading', 'Starting Preview', 'Connecting to camera video feed...');
           const message = runtimeInfo?.output === 'obs'
             ? 'Camera window started. Start OBS Virtual Camera.'
             : 'Stream started';
@@ -2167,10 +3108,13 @@
         } else {
           const errMsg = res.error || 'Failed';
           showMessage('cameraMessage', errMsg, true);
-          document.getElementById('previewText').textContent = errMsg;
+          setPreviewActivity('error', 'Could Not Start Camera', errMsg);
+          await refreshStatus(true);
         }
       } catch (e) {
-        showMessage('cameraMessage', 'Error', true);
+        showMessage('cameraMessage', 'Error starting camera', true);
+        setPreviewActivity('error', 'Could Not Start Camera', 'Unexpected error starting camera');
+        await refreshStatus(true);
         console.error('Error starting stream:', e);
       }
       btn.disabled = false;
@@ -2178,6 +3122,8 @@
     }
 
     async function stopStream() {
+      intentionalStop = true;
+      cancelAutoReconnect();
       const btn = document.getElementById('stopBtn');
       btn.disabled = true;
       btn.innerHTML = '<span class="loader"></span>';
@@ -2186,8 +3132,7 @@
         previewEnabled = false;
         previewManuallyDisabled = false;
         stopPreview();
-        document.getElementById('previewText').textContent = 'Camera preview will appear here when streaming';
-        document.getElementById('enablePreviewBtn').textContent = 'Enable Preview';
+        setPreviewActivity('idle', 'Camera Standby', 'Preview starts automatically when you start the camera');
         showMessage('cameraMessage', 'Stopped');
         applyHardwareStateToUI(null);
         await refreshStatus(true);
@@ -2414,14 +3359,6 @@
 
     async function initialize() {
       runtimeInfo = await api.getRuntimeInfo();
-      if (api.getLastConnection) {
-        lastConnection = await api.getLastConnection();
-        if (lastConnection) {
-          document.getElementById('connectIp').value = lastConnection.ip || '';
-          document.getElementById('connectPort').value = lastConnection.port || '';
-        }
-      }
-      renderSavedConnectionUi();
       if (runtimeInfo.output === 'obs') {
         document.getElementById('windowsOutputGuide').classList.add('visible');
         document.getElementById('qualitySelect').value = 'medium';
@@ -2432,6 +3369,27 @@
           showMessage('cameraMessage', 'OBS Studio was not found in a standard install location.', true);
         }
       }
+      loadPresets();
+      syncColorPresetUI();
+      if (!runtimeInfo?.fxPreview) {
+        const fxNotice = document.getElementById('fxTuningNotice');
+        if (fxNotice) fxNotice.classList.remove('hidden');
+        ['brightnessSlider', 'contrastSlider', 'saturationSlider', 'toneBoostSlider', 'resetTuningBtn'].forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.disabled = true;
+        });
+        document.querySelectorAll('#colorPresetRow .preset-pill').forEach(btn => {
+          btn.disabled = true;
+        });
+      }
+      if (api.getLastConnection) {
+        lastConnection = await api.getLastConnection();
+        if (lastConnection) {
+          document.getElementById('connectIp').value = lastConnection.ip || '';
+          document.getElementById('connectPort').value = lastConnection.port || '';
+        }
+      }
+      renderSavedConnectionUi();
       if (api.onDevicesChanged) {
         api.onDevicesChanged((devices) => {
           const shouldDetect = applyDevicesList(devices);
@@ -2448,18 +3406,26 @@
     document.getElementById('deviceSelect').addEventListener('change', () => {
       const serial = document.getElementById('deviceSelect').value;
       updateDeviceConnectionBadge(latestDevices);
-      if (serial) void detectCameras();
+      if (serial) {
+        void detectCameras();
+      } else {
+        resetCameraOptions();
+      }
     });
     document.getElementById('resolutionSelect').addEventListener('change', () => {
       updateFpsOpts(true);
+      updateStandbyInfo();
+      savePresets();
       scheduleLiveSwitch();
     });
     ['fpsSelect', 'qualitySelect'].forEach(id => {
-      document.getElementById(id).addEventListener('change', scheduleLiveSwitch);
+      document.getElementById(id).addEventListener('change', () => {
+        updateStandbyInfo();
+        savePresets();
+        scheduleLiveSwitch();
+      });
     });
-    ['rotationSelect', 'mirrorSelect'].forEach(id => {
-      document.getElementById(id).addEventListener('change', scheduleLiveEffects);
-    });
+    document.getElementById('rotationSlider').addEventListener('input', scheduleLiveEffects);
     document.getElementById('zoomSlider').addEventListener('input', scheduleLiveEffects);
     ['brightnessSlider', 'contrastSlider', 'saturationSlider', 'toneBoostSlider'].forEach(id => {
       document.getElementById(id).addEventListener('input', scheduleLiveEffects);
@@ -2514,8 +3480,10 @@
         }, 1200);
 
         const opts = getStreamOptions();
-        let x = dx;
-        let y = dy;
+        const zoomMatch = (opts.zoom || '1x').match(/^(\d+(?:\.\d+)?)x$/i);
+        const zoomFactor = zoomMatch ? Math.min(4, Math.max(1, Number(zoomMatch[1]))) : 1;
+        let x = Math.min(1, Math.max(0, 0.5 + (dx - 0.5) / zoomFactor));
+        let y = Math.min(1, Math.max(0, 0.5 + (dy - 0.5) / zoomFactor));
         if (opts.mirror === 'on') {
           x = 1 - x;
         }
@@ -2547,7 +3515,55 @@
       document.getElementById('evValueLabel').textContent = v > 0 ? `+${v}` : `${v}`;
       scheduleHwSlider('EV', v);
     });
+    document.addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
+        return;
+      }
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (currentStatus.running) {
+          void stopStream();
+        } else {
+          void startStream();
+        }
+        return;
+      }
+
+      const key = e.key.toLowerCase();
+      if (key === 'm') {
+        e.preventDefault();
+        toggleMirror();
+      } else if (key === 'f') {
+        if (currentStatus.running && hwCaps?.ok && hwCaps.flashAvail) {
+          e.preventDefault();
+          toggleTorch();
+        }
+      } else if (key === 'r') {
+        e.preventDefault();
+        const slider = document.getElementById('rotationSlider');
+        const next = (Number.parseInt(slider.value, 10) + 90) % 360;
+        slider.value = String(next);
+        scheduleLiveEffects();
+      } else if (key === 's') {
+        if (currentStatus.running && previewEnabled) {
+          e.preventDefault();
+          void takeSnapshot();
+        }
+      } else if (e.key === 'Escape') {
+        if (currentStatus.running && hwCaps?.ok && (hwCaps.afRegionsAvail || hwCaps.aeRegionsAvail)) {
+          e.preventDefault();
+          resetMetering();
+        }
+      }
+    });
+
+    updateRotationLabel();
     updateZoomLabel();
+    updateMirrorButton();
+    updateStandbyInfo();
     updateImageLabels();
     initialize();
     setInterval(refreshStatus, 2000);

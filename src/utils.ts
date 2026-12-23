@@ -115,6 +115,7 @@ export interface StartStreamOptions {
   cameraId: string;
   resolution: string;
   fps: string;
+  captureFps?: string;
   highSpeed?: boolean;
   serial?: string;
   rotation?: Rotation;
@@ -125,6 +126,8 @@ export interface StartStreamOptions {
   contrast?: number;
   saturation?: number;
   toneBoost?: number;
+  stayAwake?: boolean;
+  turnScreenOff?: boolean;
 }
 
 export interface LiveEffectsOptions {
@@ -181,6 +184,7 @@ type PathExists = (path: string) => boolean;
 
 let activeProcess: ChildProcess | null = null;
 let streamStarting = false;
+let stopRequested = false;
 
 export function getStatePaths(
   platform: NodeJS.Platform = process.platform,
@@ -300,6 +304,7 @@ export function isStartStreamOptions(value: unknown): value is StartStreamOption
   if (!("cameraId" in value) || typeof value.cameraId !== "string") return false;
   if (!("resolution" in value) || typeof value.resolution !== "string") return false;
   if (!("fps" in value) || typeof value.fps !== "string") return false;
+  if ("captureFps" in value && value.captureFps !== undefined && typeof value.captureFps !== "string") return false;
   if ("highSpeed" in value && value.highSpeed !== undefined && typeof value.highSpeed !== "boolean") return false;
   if ("serial" in value && value.serial !== undefined && typeof value.serial !== "string") return false;
   if ("rotation" in value && value.rotation !== undefined && (typeof value.rotation !== "string" || !rotations.has(value.rotation))) return false;
@@ -310,6 +315,8 @@ export function isStartStreamOptions(value: unknown): value is StartStreamOption
   if ("contrast" in value && value.contrast !== undefined && !isFiniteInRange(value.contrast, 0.5, 2.0)) return false;
   if ("saturation" in value && value.saturation !== undefined && !isFiniteInRange(value.saturation, 0.0, 2.0)) return false;
   if ("toneBoost" in value && value.toneBoost !== undefined && !isFiniteInRange(value.toneBoost, 0.0, 1.0)) return false;
+  if ("stayAwake" in value && value.stayAwake !== undefined && typeof value.stayAwake !== "boolean") return false;
+  if ("turnScreenOff" in value && value.turnScreenOff !== undefined && typeof value.turnScreenOff !== "boolean") return false;
   return true;
 }
 
@@ -322,6 +329,8 @@ export function isLiveEffectsOptions(value: unknown): value is LiveEffectsOption
   if ("contrast" in value && value.contrast !== undefined && !isFiniteInRange(value.contrast, 0.5, 2.0)) return false;
   if ("saturation" in value && value.saturation !== undefined && !isFiniteInRange(value.saturation, 0.0, 2.0)) return false;
   if ("toneBoost" in value && value.toneBoost !== undefined && !isFiniteInRange(value.toneBoost, 0.0, 1.0)) return false;
+  if ("stayAwake" in value && value.stayAwake !== undefined && typeof value.stayAwake !== "boolean") return false;
+  if ("turnScreenOff" in value && value.turnScreenOff !== undefined && typeof value.turnScreenOff !== "boolean") return false;
   return true;
 }
 
@@ -543,7 +552,12 @@ export function getDevices(): Device[] {
         const ip = wifiDevice.serial.slice(0, lastColon);
         const port = wifiDevice.serial.slice(lastColon + 1);
         const existing = getLastConnection();
-        if (!existing || (existing.ip === ip && existing.port === port && wifiDevice.model && existing.model !== wifiDevice.model)) {
+        if (
+          !existing ||
+          existing.ip !== ip ||
+          existing.port !== port ||
+          (wifiDevice.model && existing.model !== wifiDevice.model)
+        ) {
           saveLastConnection({ ip, port, model: wifiDevice.model });
         }
       }
@@ -1856,16 +1870,27 @@ export function buildScrcpyCommand(
 ): ScrcpyCommandResult {
   if (!options.cameraId.trim()) return { success: false, error: "Select a camera" };
   if (!/^\d+x\d+$/.test(options.resolution)) return { success: false, error: "Invalid resolution" };
+  const [resWidthText, resHeightText] = options.resolution.split("x");
+  const resWidth = Number(resWidthText);
+  const resHeight = Number(resHeightText);
+  if (!Number.isFinite(resWidth) || !Number.isFinite(resHeight) || resWidth < 16 || resHeight < 16) {
+    return { success: false, error: "Invalid resolution" };
+  }
   if (!/^\d+(\.\d+)?$/.test(options.fps) || Number(options.fps) <= 0) {
     return { success: false, error: "Invalid frame rate" };
   }
+  if (options.captureFps !== undefined && (!/^\d+(\.\d+)?$/.test(options.captureFps) || Number(options.captureFps) <= 0)) {
+    return { success: false, error: "Invalid capture frame rate" };
+  }
 
   const quality = options.quality ?? "high";
+  const cameraFps = options.captureFps ?? options.fps;
   const args = [
     "--video-source=camera",
     `--camera-id=${options.cameraId}`,
     `--camera-size=${options.resolution}`,
-    `--camera-fps=${options.fps}`,
+    `--camera-fps=${cameraFps}`,
+    ...(options.captureFps && options.captureFps !== options.fps ? [`--max-fps=${options.fps}`] : []),
     ...(options.highSpeed ? ["--camera-high-speed"] : []),
     `--video-bit-rate=${VIDEO_QUALITY_BITRATES[quality]}`,
     "--video-codec=h264",
@@ -2061,7 +2086,25 @@ function getFxPaths() {
     config: join(paths.directory, "fx.conf"),
     log: join(paths.directory, "fx.log"),
     previewSock: join(paths.directory, "fx-preview.sock"),
+    stats: join(paths.directory, "fx.stats"),
   };
+}
+
+export function getFxStats(): { fps: number; dropped: number } | null {
+  const fx = getFxPaths();
+  if (!existsSync(fx.stats)) return null;
+  try {
+    const text = readFileSync(fx.stats, "utf-8");
+    const fpsMatch = text.match(/fps=([\d.]+)/);
+    const droppedMatch = text.match(/dropped=(\d+)/);
+    if (!fpsMatch) return null;
+    const fps = Number.parseFloat(fpsMatch[1]);
+    const dropped = droppedMatch ? Number.parseInt(droppedMatch[1], 10) : 0;
+    if (!Number.isFinite(fps)) return null;
+    return { fps, dropped: Number.isFinite(dropped) ? dropped : 0 };
+  } catch {
+    return null;
+  }
 }
 
 export function getFxPreviewSocketPath(): string {
@@ -2135,6 +2178,7 @@ export function stopFxProcess(): void {
   activeFxProcess = null;
   removeFile(fx.pid);
   removeFile(fx.previewSock);
+  removeFile(fx.stats);
   if (!pid) return;
   try {
     process.kill(pid, "SIGTERM");
@@ -2163,7 +2207,7 @@ async function ensureFxProcess(rawDevice: string, outDevice: string, resolution:
   const logFd = openSync(fx.log, "w");
   let child: ChildProcess;
   try {
-    child = spawn(bin, [rawDevice, outSpec, widthText, heightText, fx.config, fx.previewSock], {
+    child = spawn(bin, [rawDevice, outSpec, widthText, heightText, fx.config, fx.previewSock, fx.stats], {
       detached: true,
       stdio: ["ignore", logFd, logFd],
     });
@@ -2446,6 +2490,7 @@ async function forceStopActiveCameraAppsAsync(serial: string): Promise<ForceStop
 }
 
 async function startStreamOnce(options: StartStreamOptions, keepFxOnFailure: boolean = false): Promise<StartStreamAttemptResult> {
+  if (stopRequested) return { success: false, error: "Stream stopped" };
   if (isRunning()) return { success: false, error: "A stream is already running" };
 
   const validation = buildScrcpyCommand(options);
@@ -2564,6 +2609,13 @@ async function startStreamOnce(options: StartStreamOptions, keepFxOnFailure: boo
       "",
     ].join("\n"));
 
+    if (options.stayAwake || options.turnScreenOff) {
+      void applyDevicePowerMode(selectedDevice.serial, {
+        stayAwake: options.stayAwake,
+        turnScreenOff: options.turnScreenOff,
+      });
+    }
+
     return { success: true, pid };
   } catch (error) {
     child.kill("SIGTERM");
@@ -2578,10 +2630,12 @@ async function startStreamWithAutoClose(options: StartStreamOptions, keepFxOnFai
   const first = await startStreamOnce(options, keepFxOnFailure);
   if (first.success) return { success: true, pid: first.pid };
 
-  if (first.cameraInUse && first.serial) {
+  if (first.cameraInUse && first.serial && !stopRequested) {
     const { stopped, failed } = await forceStopActiveCameraAppsAsync(first.serial);
+    if (stopRequested) return { success: false, error: "Stream stopped" };
     if (stopped.length > 0) {
       await new Promise((resolve) => setTimeout(resolve, 450));
+      if (stopRequested) return { success: false, error: "Stream stopped" };
       const retry = await startStreamOnce(options, keepFxOnFailure);
       if (retry.success) return { success: true, pid: retry.pid };
       if (retry.cameraInUse) {
@@ -2607,9 +2661,68 @@ async function startStreamWithAutoClose(options: StartStreamOptions, keepFxOnFai
   return { success: false, error: first.error };
 }
 
+let activeStayAwakeSerial: string | null = null;
+
+function runAdbShellAsync(serial: string, args: string[], timeoutMs = 2500): Promise<string> {
+  return new Promise((resolve) => {
+    execFile(
+      resolveExecutable("adb"),
+      ["-s", serial, "shell", ...args],
+      { timeout: timeoutMs, encoding: "utf-8", windowsHide: true },
+      (_err, stdout) => resolve(stdout ?? ""),
+    );
+  });
+}
+
+export async function applyDevicePowerMode(
+  serial: string,
+  opts: { stayAwake?: boolean; turnScreenOff?: boolean },
+): Promise<void> {
+  if (!serial) return;
+  if (opts.stayAwake) {
+    activeStayAwakeSerial = serial;
+    await runAdbShellAsync(serial, ["svc", "power", "stayon", "true"]);
+  } else if (activeStayAwakeSerial === serial) {
+    activeStayAwakeSerial = null;
+    await runAdbShellAsync(serial, ["svc", "power", "stayon", "false"]);
+  }
+
+  if (opts.turnScreenOff) {
+    const powerDump = await runAdbShellAsync(serial, ["dumpsys", "power"]);
+    const isAwake = /mWakefulness=Awake/i.test(powerDump) || /Display Power:\s*state=ON/i.test(powerDump);
+    if (isAwake || !powerDump) {
+      await runAdbShellAsync(serial, ["input", "keyevent", "223"]);
+    }
+  }
+}
+
+export function restoreDevicePowerMode(): void {
+  if (!activeStayAwakeSerial) return;
+  const serial = activeStayAwakeSerial;
+  activeStayAwakeSerial = null;
+  try {
+    execFile(
+      resolveExecutable("adb"),
+      ["-s", serial, "shell", "svc", "power", "stayon", "false"],
+      { timeout: 2000, windowsHide: true },
+      () => {},
+    );
+  } catch {
+    // Ignore cleanup errors.
+  }
+}
+
+export async function setLivePowerMode(opts: { stayAwake?: boolean; turnScreenOff?: boolean }): Promise<boolean> {
+  const serial = getCurrentConfig().serial || activeControlSerial;
+  if (!serial || !isRunning()) return false;
+  await applyDevicePowerMode(serial, opts);
+  return true;
+}
+
 export async function startStream(options: StartStreamOptions): Promise<StartStreamResult> {
   if (streamStarting) return { success: false, error: "A stream is already starting" };
   streamStarting = true;
+  stopRequested = false;
   try {
     return await startStreamWithAutoClose(options);
   } finally {
@@ -2645,8 +2758,10 @@ function stopScrcpyOnly(): boolean {
 }
 
 export function stopStream(): boolean {
+  stopRequested = true;
   const stopped = stopScrcpyOnly();
   stopFxProcess();
+  restoreDevicePowerMode();
   return stopped;
 }
 
@@ -2702,6 +2817,7 @@ export async function stopStreamAsync(keepFx: boolean = false): Promise<boolean>
     signalFxReleaseInput();
   } else {
     stopFxProcess();
+    restoreDevicePowerMode();
   }
   await waitForPidExit(pid);
   return stopped;
@@ -2714,12 +2830,15 @@ export async function restartStream(options: StartStreamOptions): Promise<StartS
   if (!validation.success) return validation;
 
   streamStarting = true;
+  stopRequested = false;
   try {
+    const currentConfig = getCurrentConfig();
     const keepFx = Boolean(
       process.platform === "linux" &&
       readStoredFxPid() &&
       findRawV4l2LoopbackDevice() &&
-      resolveFxBinary(),
+      resolveFxBinary() &&
+      currentConfig.res === options.resolution,
     );
     await stopStreamAsync(keepFx);
     return await startStreamWithAutoClose(options, keepFx);

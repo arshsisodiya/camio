@@ -1,5 +1,5 @@
-import { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage } from "electron";
-import { existsSync } from "fs";
+import { app, BrowserWindow, dialog, ipcMain, Menu, Tray, nativeImage } from "electron";
+import { existsSync, mkdirSync, writeFileSync } from "fs";
 import { createConnection, Socket } from "net";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
@@ -13,6 +13,8 @@ import {
   stopStream,
   isRunning,
   getCurrentConfig,
+  getFxStats,
+  setLivePowerMode,
   adbConnect,
   adbConnectDetailed,
   adbPair,
@@ -38,12 +40,39 @@ const __dirname = dirname(__filename);
 
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
+let isQuitting = false;
+let closePromptOpen = false;
 let suppressAutoConnect = false;
 let stopDeviceWatcher: (() => void) | null = null;
 
 const isDev = process.env.NODE_ENV === "development";
 
+function getAppIcon(): Electron.NativeImage | undefined {
+  const candidates = [
+    join(__dirname, "icon.png"),
+    join(__dirname, "..", "..", "icon.png"),
+  ];
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) {
+      const img = nativeImage.createFromPath(candidate);
+      if (!img.isEmpty()) return img;
+    }
+  }
+  return undefined;
+}
+
+function showMainWindow() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  } else {
+    createWindow();
+  }
+}
+
 function createWindow() {
+  const appIcon = getAppIcon();
   mainWindow = new BrowserWindow({
     width: 1100,
     height: 750,
@@ -51,6 +80,7 @@ function createWindow() {
     minHeight: 600,
     title: "PopDroidCam",
     backgroundColor: "#09090b",
+    ...(appIcon ? { icon: appIcon } : {}),
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
@@ -67,6 +97,38 @@ function createWindow() {
     mainWindow.loadFile(htmlPath);
   }
 
+  mainWindow.on("close", (event) => {
+    if (isQuitting || !tray) return;
+    event.preventDefault();
+    if (closePromptOpen || !mainWindow || mainWindow.isDestroyed()) return;
+    closePromptOpen = true;
+    const streamActive = isRunning() !== null;
+    void dialog.showMessageBox(mainWindow, {
+      type: "question",
+      title: "Close PopDroidCam",
+      message: "How would you like to close PopDroidCam?",
+      detail: streamActive
+        ? "Your camera stream is currently live. You can keep it running in the system tray or quit and stop the camera."
+        : "You can keep PopDroidCam running in the system tray for quick access or quit completely.",
+      buttons: ["Keep in Background", "Quit PopDroidCam", "Cancel"],
+      defaultId: 0,
+      cancelId: 2,
+      noLink: true,
+    }).then(({ response }) => {
+      closePromptOpen = false;
+      if (isQuitting) return;
+      if (response === 0) {
+        mainWindow?.hide();
+      } else if (response === 1) {
+        isQuitting = true;
+        stopStream();
+        app.quit();
+      }
+    }).catch(() => {
+      closePromptOpen = false;
+    });
+  });
+
   mainWindow.on("closed", () => {
     mainWindow = null;
   });
@@ -75,79 +137,97 @@ function createWindow() {
   mainWindow.setMenuBarVisibility(false);
 }
 
-function createTray() {
-  const size = 16;
-  const bitmap = Buffer.alloc(size * size * 4);
-  for (let y = 0; y < size; y += 1) {
-    for (let x = 0; x < size; x += 1) {
-      const index = (y * size + x) * 4;
-      const insideBody = x >= 2 && x <= 13 && y >= 4 && y <= 12;
-      const insideLens = (x - 8) ** 2 + (y - 8) ** 2 <= 9;
-      bitmap[index] = insideLens ? 24 : 94;
-      bitmap[index + 1] = insideLens ? 24 : 197;
-      bitmap[index + 2] = insideLens ? 24 : 34;
-      bitmap[index + 3] = insideBody ? 255 : 0;
-    }
-  }
-  const icon = nativeImage.createFromBitmap(bitmap, { width: size, height: size, scaleFactor: 1 });
-  tray = new Tray(icon);
-  
+function updateTrayMenu() {
+  if (!tray) return;
+  const runningPid = isRunning();
+  const running = runningPid !== null;
+  const cfg = getCurrentConfig();
+  const statusLabel = running
+    ? `● LIVE${cfg.res ? ` • ${cfg.res} @ ${cfg.fps || "30"}fps` : ""}`
+    : "○ Ready";
+
   const contextMenu = Menu.buildFromTemplate([
-    { 
-      label: "Open PopDroidCam", 
-      click: () => {
-        if (mainWindow) {
-          mainWindow.show();
-          mainWindow.focus();
-        } else {
-          createWindow();
-        }
-      }
+    { label: statusLabel, enabled: false },
+    { type: "separator" },
+    {
+      label: "Open PopDroidCam",
+      click: () => showMainWindow(),
     },
     { type: "separator" },
-    { 
-      label: "Start Camera", 
-      click: () => {
-        // Quick start with defaults
-        const devices = getDevices();
-        if (devices.length > 0) {
-          const cameras = getCameraSizes(devices[0].serial);
-          const camIds = Object.keys(cameras);
-          if (camIds.length > 0) {
-            void startStream({
-              cameraId: camIds[0],
-              resolution: "1920x1080",
-              fps: "30",
-              serial: devices[0].serial,
-            });
+    {
+      label: "Start Camera",
+      enabled: !running,
+      click: async () => {
+        try {
+          const devices = getDevices().filter((d) => d.state === "device");
+          if (devices.length > 0) {
+            const serial = devices[0].serial;
+            const cameras = getCameraSizes(serial);
+            const camIds = Object.keys(cameras);
+            if (camIds.length > 0) {
+              const cameraId = camIds.find((id) => cameras[id].facing === "back") ?? camIds[0];
+              const cam = cameras[cameraId];
+              const resolution = cam.resolutions.includes("1920x1080") ? "1920x1080" : cam.resolutions[0];
+              const fps = cam.fps.includes("30") ? "30" : (cam.fps[0] ?? "30");
+              await startStream({ cameraId, resolution, fps, serial });
+              updateTrayMenu();
+            }
           }
+        } catch {
+          updateTrayMenu();
         }
-      }
+      },
     },
-    { 
-      label: "Stop Camera", 
-      click: () => stopStream()
-    },
-    { type: "separator" },
-    { 
-      label: "Quit", 
+    {
+      label: "Stop Camera",
+      enabled: running,
       click: () => {
         stopStream();
+        updateTrayMenu();
+      },
+    },
+    { type: "separator" },
+    {
+      label: "Quit",
+      click: () => {
+        isQuitting = true;
+        stopStream();
         app.quit();
-      }
-    }
+      },
+    },
   ]);
 
-  tray.setToolTip("PopDroidCam");
+  tray.setToolTip(running ? `PopDroidCam — ${statusLabel}` : "PopDroidCam");
   tray.setContextMenu(contextMenu);
-  
-  tray.on("click", () => {
-    if (mainWindow) {
-      mainWindow.show();
-      mainWindow.focus();
-    } else {
-      createWindow();
+}
+
+function createTray() {
+  const appIcon = getAppIcon();
+  let icon: Electron.NativeImage;
+  if (appIcon) {
+    const traySize = process.platform === "linux" ? 22 : 16;
+    icon = appIcon.resize({ width: traySize, height: traySize });
+  } else {
+    const size = 16;
+    const bitmap = Buffer.alloc(size * size * 4);
+    for (let y = 0; y < size; y += 1) {
+      for (let x = 0; x < size; x += 1) {
+        const index = (y * size + x) * 4;
+        const insideBody = x >= 2 && x <= 13 && y >= 4 && y <= 12;
+        const insideLens = (x - 8) ** 2 + (y - 8) ** 2 <= 9;
+        bitmap[index] = insideLens ? 24 : 94;
+        bitmap[index + 1] = insideLens ? 24 : 197;
+        bitmap[index + 2] = insideLens ? 24 : 34;
+        bitmap[index + 3] = insideBody ? 255 : 0;
+      }
     }
+    icon = nativeImage.createFromBitmap(bitmap, { width: size, height: size, scaleFactor: 1 });
+  }
+  tray = new Tray(icon);
+  updateTrayMenu();
+
+  tray.on("click", () => {
+    showMainWindow();
   });
 }
 
@@ -167,19 +247,59 @@ function setupIPC() {
   ipcMain.handle("get-status", () => {
     const pid = isRunning();
     const config = getCurrentConfig();
-    return { running: pid !== null, pid, config };
+    const stats = pid !== null ? getFxStats() : null;
+    return { running: pid !== null, pid, config, stats };
+  });
+
+  ipcMain.handle("set-power-mode", (_event: Electron.IpcMainInvokeEvent, opts: unknown) => {
+    if (typeof opts !== "object" || opts === null) return false;
+    const stayAwake = "stayAwake" in opts && typeof opts.stayAwake === "boolean" ? opts.stayAwake : undefined;
+    const turnScreenOff = "turnScreenOff" in opts && typeof opts.turnScreenOff === "boolean" ? opts.turnScreenOff : undefined;
+    return setLivePowerMode({ stayAwake, turnScreenOff });
+  });
+
+  ipcMain.handle("save-snapshot", (_event: Electron.IpcMainInvokeEvent, dataUrl: unknown) => {
+    if (typeof dataUrl !== "string" || !dataUrl.startsWith("data:image/png;base64,")) {
+      return { success: false, error: "Invalid snapshot image data" };
+    }
+    const base64 = dataUrl.slice("data:image/png;base64,".length);
+    if (!base64 || base64.length > 44 * 1024 * 1024) {
+      return { success: false, error: "Snapshot image too large" };
+    }
+    try {
+      const picturesDir = app.getPath("pictures") || app.getPath("downloads");
+      const outDir = join(picturesDir, "PopDroidCam");
+      mkdirSync(outDir, { recursive: true });
+      const now = new Date();
+      const pad = (n: number) => String(n).padStart(2, "0");
+      const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
+      const fileName = `PopDroidCam_${stamp}.png`;
+      const filePath = join(outDir, fileName);
+      const pngBuffer = Buffer.from(base64, "base64");
+      if (pngBuffer.length === 0) {
+        return { success: false, error: "Empty snapshot image data" };
+      }
+      writeFileSync(filePath, pngBuffer);
+      return { success: true, filePath, fileName };
+    } catch (err) {
+      return { success: false, error: err instanceof Error ? err.message : "Failed to save snapshot" };
+    }
   });
 
   ipcMain.handle("get-runtime-info", () => getRuntimeInfo());
 
-  ipcMain.handle("start-stream", (_event: Electron.IpcMainInvokeEvent, options: unknown) => {
+  ipcMain.handle("start-stream", async (_event: Electron.IpcMainInvokeEvent, options: unknown) => {
     if (!isStartStreamOptions(options)) return { success: false, error: "Invalid stream options" };
-    return startStream(options);
+    const res = await startStream(options);
+    updateTrayMenu();
+    return res;
   });
 
-  ipcMain.handle("restart-stream", (_event: Electron.IpcMainInvokeEvent, options: unknown) => {
+  ipcMain.handle("restart-stream", async (_event: Electron.IpcMainInvokeEvent, options: unknown) => {
     if (!isStartStreamOptions(options)) return { success: false, error: "Invalid stream options" };
-    return restartStream(options);
+    const res = await restartStream(options);
+    updateTrayMenu();
+    return res;
   });
 
   ipcMain.handle("update-effects", (_event: Electron.IpcMainInvokeEvent, effects: unknown) => {
@@ -196,7 +316,9 @@ function setupIPC() {
   });
 
   ipcMain.handle("stop-stream", () => {
-    return stopStream();
+    const res = stopStream();
+    updateTrayMenu();
+    return res;
   });
 
   ipcMain.handle("adb-connect", (_event: Electron.IpcMainInvokeEvent, ip: string, port: string) => {
@@ -266,85 +388,124 @@ function setupIPC() {
 }
 
 let fxPreviewSocket: Socket | null = null;
-let fxPreviewTimer: NodeJS.Timeout | null = null;
 
 function stopFxPreviewClient(): void {
-  if (fxPreviewTimer) {
-    clearTimeout(fxPreviewTimer);
-    fxPreviewTimer = null;
-  }
   if (fxPreviewSocket) {
     fxPreviewSocket.destroy();
     fxPreviewSocket = null;
   }
 }
 
-function startFxPreviewClient(): boolean {
+function startFxPreviewClient(): Promise<boolean> {
   stopFxPreviewClient();
   const sockPath = getFxPreviewSocketPath();
-  if (!existsSync(sockPath)) return false;
+  if (!existsSync(sockPath)) return Promise.resolve(false);
 
-  let buf: Buffer = Buffer.alloc(0);
-  const socket = createConnection(sockPath);
-  fxPreviewSocket = socket;
+  return new Promise((resolve) => {
+    let settled = false;
+    let buf: Buffer = Buffer.alloc(0);
+    const socket = createConnection(sockPath);
+    fxPreviewSocket = socket;
 
-  socket.on("data", (chunk) => {
-    const data = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
-    buf = buf.length === 0 ? data : Buffer.concat([buf, data]);
-    while (buf.length >= 8) {
-      const width = buf.readUInt32LE(0);
-      const height = buf.readUInt32LE(4);
-      if (width < 16 || width > 4096 || height < 16 || height > 4096) {
-        stopFxPreviewClient();
-        return;
+    const finishConnect = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(connectTimer);
+      resolve(ok);
+    };
+
+    const connectTimer = setTimeout(() => {
+      if (!settled) {
+        if (fxPreviewSocket === socket) {
+          stopFxPreviewClient();
+        }
+        finishConnect(false);
       }
-      const frameBytes = width * height * 4;
-      if (buf.length < 8 + frameBytes) break;
-      const rgba = buf.subarray(8, 8 + frameBytes);
-      buf = buf.subarray(8 + frameBytes);
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send("fx-preview-frame", {
-          width,
-          height,
-          data: new Uint8Array(rgba),
-        });
+    }, 1500);
+
+    socket.once("connect", () => {
+      finishConnect(true);
+    });
+
+    socket.on("data", (chunk) => {
+      const data = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
+      buf = buf.length === 0 ? data : Buffer.concat([buf, data]);
+      while (buf.length >= 8) {
+        const width = buf.readUInt32LE(0);
+        const height = buf.readUInt32LE(4);
+        if (width < 16 || width > 4096 || height < 16 || height > 4096) {
+          stopFxPreviewClient();
+          return;
+        }
+        const frameBytes = width * height * 4;
+        if (buf.length < 8 + frameBytes) break;
+        const rgba = buf.subarray(8, 8 + frameBytes);
+        buf = buf.subarray(8 + frameBytes);
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send("fx-preview-frame", {
+            width,
+            height,
+            data: new Uint8Array(rgba),
+          });
+        }
       }
-    }
-  });
+    });
 
-  socket.on("error", () => {
-    if (fxPreviewSocket === socket) {
-      fxPreviewSocket = null;
-    }
-  });
+    socket.on("error", () => {
+      if (fxPreviewSocket === socket) {
+        fxPreviewSocket = null;
+      }
+      finishConnect(false);
+    });
 
-  socket.on("close", () => {
-    if (fxPreviewSocket === socket) {
-      fxPreviewSocket = null;
-    }
+    socket.on("close", () => {
+      if (fxPreviewSocket === socket) {
+        fxPreviewSocket = null;
+      }
+      finishConnect(false);
+    });
   });
-
-  return true;
 }
 
 // App lifecycle
-app.whenReady().then(() => {
-  suppressAutoConnect = false;
-  setupIPC();
-  createWindow();
-  createTray();
-  stopDeviceWatcher = watchAdbDevices((devices) => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send("devices-changed", devices);
-    }
+app.setName("PopDroidCam");
+const setDesktopName = Reflect.get(app, "setDesktopName");
+if (process.platform === "linux" && typeof setDesktopName === "function") {
+  setDesktopName.call(app, "popdroidcam.desktop");
+}
+
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    showMainWindow();
   });
 
-  app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      createWindow();
+  app.whenReady().then(() => {
+    suppressAutoConnect = false;
+    const dockIcon = getAppIcon();
+    if (dockIcon && app.dock) {
+      app.dock.setIcon(dockIcon);
     }
+    setupIPC();
+    createWindow();
+    createTray();
+    stopDeviceWatcher = watchAdbDevices((devices) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send("devices-changed", devices);
+      }
+    });
+
+    app.on("activate", () => {
+      if (BrowserWindow.getAllWindows().length === 0) {
+        createWindow();
+      } else {
+        showMainWindow();
+      }
+    });
   });
-});
+}
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") {
@@ -353,6 +514,7 @@ app.on("window-all-closed", () => {
 });
 
 app.on("before-quit", () => {
+  isQuitting = true;
   if (stopDeviceWatcher) {
     stopDeviceWatcher();
     stopDeviceWatcher = null;

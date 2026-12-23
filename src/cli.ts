@@ -112,10 +112,22 @@ async function start(args: string[]): Promise<number> {
     return 1;
   }
 
+  const resolution = parseResolution(valueAfter(args, "--res"));
+  const fps = valueAfter(args, "--fps") ?? "30";
+  const cam = cameras[cameraId];
+  const hsList = cam?.highSpeedFps?.[resolution] ?? [];
+  const isDirectHs = Boolean(cam && !cam.fps.includes(fps) && hsList.includes(fps));
+  const hs60Source = (fps === "60" && cam && !cam.fps.includes("60") && !hsList.includes("60"))
+    ? hsList.find((f) => Number(f) >= 120 && Number(f) % 60 === 0)
+    : undefined;
+  const highSpeed = isDirectHs || Boolean(hs60Source);
+
   const result = await startStream({
     cameraId,
-    resolution: parseResolution(valueAfter(args, "--res")),
-    fps: valueAfter(args, "--fps") ?? "30",
+    resolution,
+    fps,
+    captureFps: hs60Source,
+    highSpeed,
     serial,
     rotation: parseRotation(valueAfter(args, "--rotation")),
     quality: parseQuality(valueAfter(args, "--quality")),

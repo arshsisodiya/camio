@@ -115,6 +115,17 @@ echo ">>> Installing popdroidcam command..."
 mkdir -p "$HOME/.local/bin"
 ln -sf "$SCRIPT_DIR/popdroidcam" "$HOME/.local/bin/popdroidcam"
 
+if [ -f "$SCRIPT_DIR/icon.png" ]; then
+    echo ">>> Installing app icon..."
+    mkdir -p "$HOME/.local/share/icons/hicolor/256x256/apps" "$HOME/.local/share/icons/hicolor/512x512/apps"
+    rm -f "$HOME/.local/share/icons/hicolor/scalable/apps/popdroidcam.svg"
+    cp "$SCRIPT_DIR/icon.png" "$HOME/.local/share/icons/hicolor/256x256/apps/popdroidcam.png"
+    cp "$SCRIPT_DIR/icon.png" "$HOME/.local/share/icons/hicolor/512x512/apps/popdroidcam.png"
+    if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+        gtk-update-icon-cache -f -t "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
+    fi
+fi
+
 if [[ ":$PATH:" != *":$HOME/.local/bin:"* ]]; then
     echo ""
     echo ">>> Adding ~/.local/bin to PATH..."

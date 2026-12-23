@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
     cameraId: string;
     resolution: string;
     fps: string;
+    captureFps?: string;
     highSpeed?: boolean;
     serial?: string;
     rotation?: string;
@@ -20,11 +21,14 @@ contextBridge.exposeInMainWorld("electronAPI", {
     contrast?: number;
     saturation?: number;
     toneBoost?: number;
+    stayAwake?: boolean;
+    turnScreenOff?: boolean;
   }) => ipcRenderer.invoke("start-stream", options),
   restartStream: (options: {
     cameraId: string;
     resolution: string;
     fps: string;
+    captureFps?: string;
     highSpeed?: boolean;
     serial?: string;
     rotation?: string;
@@ -35,7 +39,11 @@ contextBridge.exposeInMainWorld("electronAPI", {
     contrast?: number;
     saturation?: number;
     toneBoost?: number;
+    stayAwake?: boolean;
+    turnScreenOff?: boolean;
   }) => ipcRenderer.invoke("restart-stream", options),
+  setPowerMode: (opts: { stayAwake?: boolean; turnScreenOff?: boolean }) => ipcRenderer.invoke("set-power-mode", opts),
+  saveSnapshot: (dataUrl: string) => ipcRenderer.invoke("save-snapshot", dataUrl),
   updateLiveEffects: (effects: {
     rotation?: string;
     mirror?: string;
@@ -90,7 +98,9 @@ declare global {
         minFocus?: number;
         logical?: string[];
       }>>;
-      getStatus: () => Promise<{ running: boolean; pid: number | null; config: Record<string, string> }>;
+      getStatus: () => Promise<{ running: boolean; pid: number | null; config: Record<string, string>; stats?: { fps: number; dropped: number } | null }>;
+      setPowerMode: (opts: { stayAwake?: boolean; turnScreenOff?: boolean }) => Promise<boolean>;
+      saveSnapshot: (dataUrl: string) => Promise<{ success: boolean; filePath?: string; fileName?: string; error?: string }>;
       getRuntimeInfo: () => Promise<{
         platform: NodeJS.Platform;
         output: "obs" | "v4l2";
@@ -111,6 +121,7 @@ declare global {
         cameraId: string;
         resolution: string;
         fps: string;
+        captureFps?: string;
         highSpeed?: boolean;
         serial?: string;
         rotation?: "0" | "90" | "180" | "270";
@@ -121,11 +132,14 @@ declare global {
         contrast?: number;
         saturation?: number;
         toneBoost?: number;
+        stayAwake?: boolean;
+        turnScreenOff?: boolean;
       }) => Promise<{ success: boolean; pid?: number; error?: string }>;
       restartStream: (options: {
         cameraId: string;
         resolution: string;
         fps: string;
+        captureFps?: string;
         highSpeed?: boolean;
         serial?: string;
         rotation?: "0" | "90" | "180" | "270";
@@ -136,6 +150,8 @@ declare global {
         contrast?: number;
         saturation?: number;
         toneBoost?: number;
+        stayAwake?: boolean;
+        turnScreenOff?: boolean;
       }) => Promise<{ success: boolean; pid?: number; error?: string }>;
       updateLiveEffects: (effects: {
         rotation?: "0" | "90" | "180" | "270";

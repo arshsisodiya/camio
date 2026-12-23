@@ -21,3 +21,5 @@ await run(process.execPath, [tsc, "-p", "tsconfig.electron.json"]);
 await run(process.execPath, [tsc, "-p", "tsconfig.preload.json"]);
 await mkdir("dist/desktop", { recursive: true });
 await cp("src/desktop/renderer", "dist/desktop/renderer", { recursive: true });
+await cp("icon.png", "dist/desktop/icon.png");
+await cp("icon.png", "dist/desktop/renderer/icon.png");

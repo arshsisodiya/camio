@@ -51,6 +51,15 @@ async function handleRequest(req: Request): Promise<Response> {
   const method = req.method;
 
   // Serve static files
+  if (path === "/icon.png") {
+    try {
+      const iconPath = join(scriptDir, "..", "..", "icon.png");
+      const iconBytes = readFileSync(iconPath);
+      return new Response(iconBytes, { headers: { "Content-Type": "image/png" } });
+    } catch {
+      return new Response("icon.png not found", { status: 404 });
+    }
+  }
   if (path === "/" || path === "/index.html") {
     try {
       const htmlPath = join(scriptDir, "index.html");

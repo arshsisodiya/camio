@@ -397,7 +397,7 @@ static int open_output_device(const char *path, int *w_io, int *h_io) {
 
 int main(int argc, char **argv) {
     if (argc < 6) {
-        fprintf(stderr, "Usage: %s <input_dev> <output_dev1[,output_dev2,...]> <out_w> <out_h> <control_file> [preview_sock]\n", argv[0]);
+        fprintf(stderr, "Usage: %s <input_dev> <output_dev1[,output_dev2,...]> <out_w> <out_h> <control_file> [preview_sock] [stats_file]\n", argv[0]);
         return 1;
     }
 
@@ -406,7 +406,8 @@ int main(int argc, char **argv) {
     int out_w = even_clamp(atoi(argv[3]), 160, 4096);
     int out_h = even_clamp(atoi(argv[4]), 120, 4096);
     const char *ctrl_path = argv[5];
-    const char *preview_sock_path = argc >= 7 ? argv[6] : NULL;
+    const char *preview_sock_path = argc >= 7 && argv[6][0] ? argv[6] : NULL;
+    const char *stats_path = argc >= 8 && argv[7][0] ? argv[7] : NULL;
 
     struct sigaction sa_stop = {0};
     sa_stop.sa_handler = handle_stop;
@@ -431,8 +432,13 @@ int main(int argc, char **argv) {
             if (out_count == 0) {
                 out_w = dev_w;
                 out_h = dev_h;
+                out_fds[out_count++] = fd;
+            } else if (dev_w == out_w && dev_h == out_h) {
+                out_fds[out_count++] = fd;
+            } else {
+                fprintf(stderr, "Skipping secondary output %s (%dx%d != %dx%d)\n", tok, dev_w, dev_h, out_w, out_h);
+                close(fd);
             }
-            out_fds[out_count++] = fd;
         }
     }
     free(out_spec_dup);
@@ -481,6 +487,9 @@ int main(int argc, char **argv) {
 
     struct SwsContext *sws = NULL;
     int cached_cw = 0, cached_ch = 0, cached_fw = 0, cached_fh = 0;
+    uint64_t stat_last_ms = monotonic_ms();
+    uint64_t stat_frames = 0;
+    uint64_t stat_dropped = 0;
 
     while (g_running) {
         g_release_input = 0;
@@ -676,7 +685,24 @@ int main(int argc, char **argv) {
 
                 apply_luts_yu12(out_buf, out_y_size, out_uv_size, &cfg);
                 for (int i = 0; i < out_count; i++) {
-                    write_all(out_fds[i], out_buf, out_frame_size);
+                    if (write_all(out_fds[i], out_buf, out_frame_size) < 0) {
+                        stat_dropped++;
+                    }
+                }
+                stat_frames++;
+                if (stats_path) {
+                    uint64_t now_stat_ms = monotonic_ms();
+                    uint64_t elapsed = now_stat_ms - stat_last_ms;
+                    if (elapsed >= 1000) {
+                        double actual_fps = (double)stat_frames * 1000.0 / (double)elapsed;
+                        FILE *sfp = fopen(stats_path, "w");
+                        if (sfp) {
+                            fprintf(sfp, "fps=%.1f\ndropped=%llu\n", actual_fps, (unsigned long long)stat_dropped);
+                            fclose(sfp);
+                        }
+                        stat_frames = 0;
+                        stat_last_ms = now_stat_ms;
+                    }
                 }
 
                 if (preview_srv_fd >= 0) {
@@ -746,5 +772,6 @@ int main(int argc, char **argv) {
     if (preview_client_fd >= 0) close(preview_client_fd);
     if (preview_srv_fd >= 0) close(preview_srv_fd);
     if (preview_sock_path) unlink(preview_sock_path);
+    if (stats_path) unlink(stats_path);
     return 0;
 }

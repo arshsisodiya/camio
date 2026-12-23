@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PopDroidCam</title>
+  <link rel="icon" type="image/png" href="/icon.png">
   <style>
     :root {
       --bg-primary: #09090b;
@@ -385,7 +386,7 @@
 
     <aside class="sidebar">
       <div class="sidebar-header">
-        <span class="logo">🎥</span>
+        <img src="/icon.png" alt="PopDroidCam" style="width:24px;height:24px;border-radius:6px;object-fit:contain;">
         <span class="title">PopDroidCam</span>
       </div>
 
@@ -1162,14 +1163,15 @@
       const prev = preserveCurrent ? fpsSel.value : '';
       const standardFps = cam.fps || [];
       const hsFps = (cam.highSpeedFps && res && cam.highSpeedFps[res]) ? cam.highSpeedFps[res] : [];
-      const allFps = Array.from(new Set([...standardFps, ...hsFps]))
+      const supports60ViaHs = !standardFps.includes('60') && !hsFps.includes('60') && hsFps.some(f => Number(f) >= 120 && Number(f) % 60 === 0);
+      const allFps = Array.from(new Set([...standardFps, ...hsFps, ...(supports60ViaHs ? ['60'] : [])]))
         .sort((a, b) => Number(a) - Number(b));
 
       fpsSel.innerHTML = '';
       allFps.forEach(f => {
         const opt = document.createElement('option');
         opt.value = f;
-        const isHsOnly = !standardFps.includes(f) && hsFps.includes(f);
+        const isHsOnly = (!standardFps.includes(f) && hsFps.includes(f)) || (f === '60' && supports60ViaHs);
         opt.textContent = isHsOnly ? `${f} fps (High-Speed)` : `${f} fps`;
         fpsSel.appendChild(opt);
       });
@@ -1205,7 +1207,12 @@
       const fps = document.getElementById('fpsSelect').value;
       const cam = cameras[cameraId];
       const hsList = cam?.highSpeedFps?.[resolution] ?? [];
-      const highSpeed = Boolean(cam && fps && !cam.fps.includes(fps) && hsList.includes(fps));
+      const isDirectHs = Boolean(cam && fps && !cam.fps.includes(fps) && hsList.includes(fps));
+      const hs60Source = (fps === '60' && cam && !cam.fps.includes('60') && !hsList.includes('60'))
+        ? hsList.find(f => Number(f) >= 120 && Number(f) % 60 === 0)
+        : undefined;
+      const highSpeed = isDirectHs || Boolean(hs60Source);
+      const captureFps = hs60Source || undefined;
       const rotation = document.getElementById('rotationSelect').value;
       const quality = document.getElementById('qualitySelect').value;
       const mirror = document.getElementById('mirrorSelect').value;
@@ -1218,7 +1225,7 @@
       btn.disabled = true;
       btn.innerHTML = '<span class="loader"></span>';
       try {
-        const res = await api('/start', 'POST', { cameraId, resolution, fps, highSpeed, serial, rotation, quality, mirror, zoom });
+        const res = await api('/start', 'POST', { cameraId, resolution, fps, captureFps, highSpeed, serial, rotation, quality, mirror, zoom });
         if (res.success) {
           showMessage('cameraMessage', 'Stream started');
           refreshStatus();
