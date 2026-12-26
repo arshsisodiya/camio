@@ -155,6 +155,7 @@ typedef struct {
     double face_y;
     int overlay_mode;
     char overlay_text[64];
+    int aspect_mode;
     int y_lut_active;
     int u_lut_active;
     int v_lut_active;
@@ -178,6 +179,13 @@ static int parse_lut_id(const char *val) {
 static int parse_overlay_mode(const char *val) {
     if (strcmp(val, "lower_third") == 0) return 1;
     if (strcmp(val, "frame") == 0) return 2;
+    return 0;
+}
+
+static int parse_aspect_mode(const char *val) {
+    if (strcmp(val, "4:3") == 0) return 1;
+    if (strcmp(val, "1:1") == 0) return 2;
+    if (strcmp(val, "9:16") == 0) return 3;
     return 0;
 }
 
@@ -246,6 +254,7 @@ static void load_fx_config(const char *path, FxConfig *cfg) {
     double face_x = cfg->face_x;
     double face_y = cfg->face_y;
     int overlay_mode = cfg->overlay_mode;
+    int aspect_mode = cfg->aspect_mode;
     char overlay_text[64];
     snprintf(overlay_text, sizeof(overlay_text), "%s", cfg->overlay_text);
 
@@ -321,6 +330,8 @@ static void load_fx_config(const char *path, FxConfig *cfg) {
             overlay_mode = parse_overlay_mode(val);
         } else if (strcmp(key, "overlay_text") == 0) {
             snprintf(overlay_text, sizeof(overlay_text), "%s", val);
+        } else if (strcmp(key, "aspect_ratio") == 0) {
+            aspect_mode = parse_aspect_mode(val);
         }
     }
     fclose(fp);
@@ -346,6 +357,7 @@ static void load_fx_config(const char *path, FxConfig *cfg) {
     cfg->face_x = face_x;
     cfg->face_y = face_y;
     cfg->overlay_mode = overlay_mode;
+    cfg->aspect_mode = aspect_mode;
     snprintf(cfg->overlay_text, sizeof(cfg->overlay_text), "%s", overlay_text);
     cfg->mtime_sec = st.st_mtim.tv_sec;
     cfg->mtime_nsec = st.st_mtim.tv_nsec;
@@ -1080,7 +1092,7 @@ int main(int argc, char **argv) {
                 int rot_w = (rot == 90 || rot == 270) ? in_h : in_w;
                 int rot_h = (rot == 90 || rot == 270) ? in_w : in_h;
 
-                if (zoom <= 1.001 && rot_w == out_w && rot_h == out_h) {
+                if (zoom <= 1.001 && cfg.aspect_mode == 0 && rot_w == out_w && rot_h == out_h) {
                     transform_plane(src_y, in_w, in_h, in_w, out_buf, out_w, out_h, out_w, rot, mir);
                     transform_plane(src_u, in_w / 2, in_h / 2, in_w / 2, out_buf + out_y_size, out_w / 2, out_h / 2, out_w / 2, rot, mir);
                     transform_plane(src_v, in_w / 2, in_h / 2, in_w / 2, out_buf + out_y_size + out_uv_size, out_w / 2, out_h / 2, out_w / 2, rot, mir);
@@ -1095,6 +1107,15 @@ int main(int argc, char **argv) {
 
                     int crop_w = even_clamp((int)(rot_w / zoom + 0.5), 16, rot_w);
                     int crop_h = even_clamp((int)(rot_h / zoom + 0.5), 16, rot_h);
+                    if (cfg.aspect_mode != 0) {
+                        double target_ar = cfg.aspect_mode == 1 ? (4.0 / 3.0) : (cfg.aspect_mode == 2 ? 1.0 : (9.0 / 16.0));
+                        double cur_ar = (double)crop_w / (double)crop_h;
+                        if (cur_ar > target_ar) {
+                            crop_w = even_clamp((int)(crop_h * target_ar + 0.5), 16, crop_w);
+                        } else if (cur_ar < target_ar) {
+                            crop_h = even_clamp((int)(crop_w / target_ar + 0.5), 16, crop_h);
+                        }
+                    }
                     int max_crop_x = rot_w - crop_w;
                     int max_crop_y = rot_h - crop_h;
                     int crop_x = even_clamp((int)((max_crop_x * 0.5) * (1.0 + cfg.pan_x)), 0, max_crop_x);

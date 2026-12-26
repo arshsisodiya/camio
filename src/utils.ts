@@ -9,6 +9,7 @@ import {
   openSync,
   readFileSync,
   readdirSync,
+  readlinkSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -113,6 +114,7 @@ export interface RuntimeInfo {
 
 export type LutPreset = "none" | "teal_orange" | "filmic" | "cool_crisp" | "bw_noir" | "golden";
 export type OverlayMode = "none" | "lower_third" | "frame";
+export type AspectRatioMode = "16:9" | "4:3" | "1:1" | "9:16";
 
 export interface StartStreamOptions {
   cameraId: string;
@@ -144,6 +146,7 @@ export interface StartStreamOptions {
   faceY?: number;
   overlayMode?: OverlayMode;
   overlayText?: string;
+  aspectRatio?: AspectRatioMode;
   stayAwake?: boolean;
   turnScreenOff?: boolean;
 }
@@ -171,6 +174,7 @@ export interface LiveEffectsOptions {
   faceY?: number;
   overlayMode?: OverlayMode;
   overlayText?: string;
+  aspectRatio?: AspectRatioMode;
 }
 
 export interface CameraHardwareCaps {
@@ -352,6 +356,7 @@ export function isStartStreamOptions(value: unknown): value is StartStreamOption
 
 const lutPresets = new Set<string>(["none", "teal_orange", "filmic", "cool_crisp", "bw_noir", "golden"]);
 const overlayModes = new Set<string>(["none", "lower_third", "frame"]);
+const aspectRatios = new Set<string>(["16:9", "4:3", "1:1", "9:16"]);
 
 function isValidExtendedFxFields(value: Record<string, unknown>): boolean {
   if ("panX" in value && value.panX !== undefined && !isFiniteInRange(value.panX, -1.0, 1.0)) return false;
@@ -373,6 +378,7 @@ function isValidExtendedFxFields(value: Record<string, unknown>): boolean {
   if ("faceY" in value && value.faceY !== undefined && !isFiniteInRange(value.faceY, -1.0, 1.0)) return false;
   if ("overlayMode" in value && value.overlayMode !== undefined && (typeof value.overlayMode !== "string" || !overlayModes.has(value.overlayMode))) return false;
   if ("overlayText" in value && value.overlayText !== undefined && (typeof value.overlayText !== "string" || value.overlayText.length > 60)) return false;
+  if ("aspectRatio" in value && value.aspectRatio !== undefined && (typeof value.aspectRatio !== "string" || !aspectRatios.has(value.aspectRatio))) return false;
   return true;
 }
 
@@ -2217,6 +2223,7 @@ function resolveMergedFxEffects(effects: LiveEffectsOptions, current: Record<str
   const faceY = effects.faceY ?? (Number.parseFloat(current.face_y ?? "0") || 0);
   const overlayMode = (effects.overlayMode ?? (overlayModes.has(current.overlay_mode ?? "") ? (current.overlay_mode as OverlayMode) : "none"));
   const overlayText = sanitizeOverlayText(effects.overlayText ?? current.overlay_text);
+  const aspectRatio = (effects.aspectRatio ?? (aspectRatios.has(current.aspect_ratio ?? "") ? (current.aspect_ratio as AspectRatioMode) : "16:9"));
   return {
     zoom,
     factor,
@@ -2241,6 +2248,7 @@ function resolveMergedFxEffects(effects: LiveEffectsOptions, current: Record<str
     faceY,
     overlayMode,
     overlayText,
+    aspectRatio,
   };
 }
 
@@ -2273,6 +2281,7 @@ function writeFxConfig(effects: LiveEffectsOptions): void {
     `face_y=${m.faceY.toFixed(3)}`,
     `overlay_mode=${m.overlayMode}`,
     `overlay_text=${m.overlayText}`,
+    `aspect_ratio=${m.aspectRatio}`,
     "",
   ].join("\n"));
 }
@@ -2383,6 +2392,7 @@ export function updateLiveEffects(effects: LiveEffectsOptions): { success: boole
       face_y: m.faceY.toFixed(3),
       overlay_mode: m.overlayMode,
       overlay_text: m.overlayText,
+      aspect_ratio: m.aspectRatio,
     };
     writeFileSync(
       paths.config,
@@ -2736,6 +2746,7 @@ async function startStreamOnce(options: StartStreamOptions, keepFxOnFailure: boo
       `face_y=${(options.faceY ?? 0).toFixed(3)}`,
       `overlay_mode=${options.overlayMode ?? "none"}`,
       `overlay_text=${sanitizeOverlayText(options.overlayText)}`,
+      `aspect_ratio=${options.aspectRatio ?? "16:9"}`,
       `fx=${useFx ? "1" : "0"}`,
       "",
     ].join("\n"));
@@ -2976,4 +2987,58 @@ export async function restartStream(options: StartStreamOptions): Promise<StartS
   } finally {
     streamStarting = false;
   }
+}
+
+let lastConsumerCheckMs = 0;
+let cachedConsumers: string[] = [];
+
+/** Returns unique external process names currently reading the virtual camera device on Linux. */
+export function getVirtualCameraConsumers(devicePath?: string): string[] {
+  if (process.platform !== "linux" || !devicePath || !devicePath.startsWith("/dev/video")) {
+    return [];
+  }
+  const now = Date.now();
+  if (now - lastConsumerCheckMs < 2500) {
+    return cachedConsumers;
+  }
+  lastConsumerCheckMs = now;
+  const consumers = new Set<string>();
+  const ignored = new Set(["popdroidcam-fx", "scrcpy", "electron", "node"]);
+  try {
+    const pids = readdirSync("/proc");
+    for (const pid of pids) {
+      if (!/^\d+$/.test(pid)) continue;
+      let fds: string[];
+      try {
+        fds = readdirSync(`/proc/${pid}/fd`);
+      } catch {
+        continue;
+      }
+      let matched = false;
+      for (const fd of fds) {
+        try {
+          const target = readlinkSync(`/proc/${pid}/fd/${fd}`);
+          if (target === devicePath) {
+            matched = true;
+            break;
+          }
+        } catch {
+          // Ignore unreadable fd
+        }
+      }
+      if (!matched) continue;
+      try {
+        const comm = readFileSync(`/proc/${pid}/comm`, "utf-8").trim();
+        if (comm && !ignored.has(comm.toLowerCase())) {
+          consumers.add(comm);
+        }
+      } catch {
+        // Ignore unreadable comm
+      }
+    }
+  } catch {
+    // Ignore /proc errors
+  }
+  cachedConsumers = Array.from(consumers);
+  return cachedConsumers;
 }

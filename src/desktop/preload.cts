@@ -36,6 +36,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
     faceY?: number;
     overlayMode?: string;
     overlayText?: string;
+    aspectRatio?: string;
     stayAwake?: boolean;
     turnScreenOff?: boolean;
   }) => ipcRenderer.invoke("start-stream", options),
@@ -69,12 +70,14 @@ contextBridge.exposeInMainWorld("electronAPI", {
     faceY?: number;
     overlayMode?: string;
     overlayText?: string;
+    aspectRatio?: string;
     stayAwake?: boolean;
     turnScreenOff?: boolean;
   }) => ipcRenderer.invoke("restart-stream", options),
   setPowerMode: (opts: { stayAwake?: boolean; turnScreenOff?: boolean }) => ipcRenderer.invoke("set-power-mode", opts),
   saveSnapshot: (dataUrl: string) => ipcRenderer.invoke("save-snapshot", dataUrl),
-  saveRecording: (data: Uint8Array, ext?: string) => ipcRenderer.invoke("save-recording", data, ext),
+  saveRecording: (data: Uint8Array, ext?: string, options?: { bitrate?: number }) => ipcRenderer.invoke("save-recording", data, ext, options),
+  setMiniMode: (enabled: boolean) => ipcRenderer.invoke("set-mini-mode", enabled),
   updateLiveEffects: (effects: {
     rotation?: string;
     mirror?: string;
@@ -98,6 +101,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
     faceY?: number;
     overlayMode?: string;
     overlayText?: string;
+    aspectRatio?: string;
   }) => ipcRenderer.invoke("update-effects", effects),
   getCameraControls: () => ipcRenderer.invoke("get-camera-controls"),
   setCameraControl: (cmd: string, arg?: string) => ipcRenderer.invoke("set-camera-control", cmd, arg),
@@ -229,7 +233,7 @@ declare global {
         stayAwake?: boolean;
         turnScreenOff?: boolean;
       }) => Promise<{ success: boolean; pid?: number; error?: string }>;
-      saveRecording: (data: Uint8Array, ext?: string) => Promise<{ success: boolean; path?: string; error?: string }>;
+      saveRecording: (data: Uint8Array, ext?: string, options?: { bitrate?: number }) => Promise<{ success: boolean; path?: string; fileName?: string; error?: string }>;
       updateLiveEffects: (effects: {
         rotation?: "0" | "90" | "180" | "270";
         mirror?: "off" | "on";
@@ -253,7 +257,9 @@ declare global {
         faceY?: number;
         overlayMode?: string;
         overlayText?: string;
+        aspectRatio?: string;
       }) => Promise<{ success: boolean; mode: "realtime" | "inactive"; error?: string }>;
+      setMiniMode: (enabled: boolean) => Promise<boolean>;
       getCameraControls: () => Promise<Record<string, unknown>>;
       setCameraControl: (cmd: string, arg?: string) => Promise<Record<string, unknown>>;
       stopStream: () => Promise<boolean>;

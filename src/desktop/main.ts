@@ -1,13 +1,17 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, Tray, nativeImage } from "electron";
-import { existsSync, mkdirSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, unlinkSync, writeFileSync } from "fs";
+import { execFile } from "child_process";
 import { createConnection, Socket } from "net";
+import { tmpdir } from "os";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
+import { promisify } from "util";
 import {
   getDevices,
   getCameraSizes,
   startStream,
   restartStream,
+  getVirtualCameraConsumers,
   updateLiveEffects,
   sendCameraControl,
   stopStream,
@@ -248,7 +252,29 @@ function setupIPC() {
     const pid = isRunning();
     const config = getCurrentConfig();
     const stats = pid !== null ? getFxStats() : null;
-    return { running: pid !== null, pid, config, stats };
+    const consumers = pid !== null ? getVirtualCameraConsumers(config.device) : [];
+    return { running: pid !== null, pid, config, stats, consumers };
+  });
+
+  let savedWindowBounds: Electron.Rectangle | null = null;
+  ipcMain.handle("set-mini-mode", (_event: Electron.IpcMainInvokeEvent, enabled: unknown) => {
+    if (!mainWindow) return false;
+    const on = Boolean(enabled);
+    if (on) {
+      savedWindowBounds = mainWindow.getBounds();
+      mainWindow.setMinimumSize(360, 260);
+      mainWindow.setSize(420, 310);
+      mainWindow.setAlwaysOnTop(true);
+    } else {
+      mainWindow.setAlwaysOnTop(false);
+      mainWindow.setMinimumSize(900, 600);
+      if (savedWindowBounds) {
+        mainWindow.setBounds(savedWindowBounds);
+      } else {
+        mainWindow.setSize(1100, 750);
+      }
+    }
+    return true;
   });
 
   ipcMain.handle("set-power-mode", (_event: Electron.IpcMainInvokeEvent, opts: unknown) => {
@@ -286,11 +312,17 @@ function setupIPC() {
     }
   });
 
-  ipcMain.handle("save-recording", (_event: Electron.IpcMainInvokeEvent, data: unknown, ext: unknown) => {
+  ipcMain.handle("save-recording", async (_event: Electron.IpcMainInvokeEvent, data: unknown, ext: unknown, options?: unknown) => {
     if (!(data instanceof Uint8Array) || data.byteLength === 0) {
       return { success: false, error: "Invalid recording data" };
     }
-    const safeExt = ext === "mp4" ? "mp4" : "webm";
+    const safeExt = ext === "mp4" ? "mp4" : (ext === "mkv" ? "mkv" : "webm");
+    const optsObj = (options && typeof options === "object") ? options as Record<string, unknown> : {};
+    const rawBitrate = typeof optsObj.bitrate === "number" && Number.isFinite(optsObj.bitrate)
+      ? Math.min(50_000_000, Math.max(1_000_000, optsObj.bitrate))
+      : 8_000_000;
+    const bitrateK = Math.round(rawBitrate / 1000);
+
     try {
       const videosDir = app.getPath("videos") || app.getPath("downloads");
       const outDir = join(videosDir, "PopDroidCam");
@@ -300,8 +332,30 @@ function setupIPC() {
       const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
       const fileName = `PopDroidCam_${stamp}.${safeExt}`;
       const filePath = join(outDir, fileName);
-      writeFileSync(filePath, Buffer.from(data));
-      return { success: true, path: filePath, fileName };
+
+      if (safeExt === "webm") {
+        writeFileSync(filePath, Buffer.from(data));
+        return { success: true, path: filePath, fileName };
+      }
+
+      const execFileAsync = promisify(execFile);
+      const tmpWebm = join(tmpdir(), `popdroidcam-rec-${Date.now()}.webm`);
+      writeFileSync(tmpWebm, Buffer.from(data));
+      try {
+        const ffArgs = safeExt === "mkv"
+          ? ["-y", "-i", tmpWebm, "-c", "copy", filePath]
+          : ["-y", "-i", tmpWebm, "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-b:v", `${bitrateK}k`, "-movflags", "+faststart", filePath];
+        await execFileAsync("ffmpeg", ffArgs, { timeout: 120000, windowsHide: true });
+        return { success: true, path: filePath, fileName };
+      } catch (ffErr) {
+        const code = (ffErr as NodeJS.ErrnoException)?.code;
+        if (code === "ENOENT") {
+          return { success: false, error: `ffmpeg is required to save ${safeExt.toUpperCase()} recordings. Install ffmpeg or select WebM.` };
+        }
+        return { success: false, error: ffErr instanceof Error ? ffErr.message : `Failed to convert recording to ${safeExt.toUpperCase()}` };
+      } finally {
+        try { unlinkSync(tmpWebm); } catch {}
+      }
     } catch (err) {
       return { success: false, error: err instanceof Error ? err.message : "Failed to save recording" };
     }

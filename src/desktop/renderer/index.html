@@ -316,6 +316,406 @@
     :root[data-theme="light"] input[type="range"]::-webkit-slider-thumb {
       border-color: #FFFFFF;
     }
+
+    /* Onboarding / Setup Guide Modal */
+    .guide-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(9, 13, 25, 0.78);
+      backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 16px;
+    }
+    :root[data-theme="light"] .guide-backdrop {
+      background: rgba(15, 23, 42, 0.45);
+    }
+    .guide-backdrop.hidden { display: none; }
+    .guide-modal {
+      width: 760px;
+      max-width: 100%;
+      max-height: calc(100vh - 32px);
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .guide-header {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--bg-card);
+    }
+    .guide-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .guide-stepper {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 10px 18px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-primary);
+      overflow-x: auto;
+    }
+    .guide-step-pill {
+      flex: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-dim);
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+    .guide-step-pill.active {
+      background: var(--selected-gradient);
+      color: #FFFFFF;
+      border-color: transparent;
+      font-weight: 600;
+    }
+    .guide-step-pill.done {
+      border-color: var(--success);
+      color: var(--success);
+    }
+    .guide-body {
+      padding: 18px;
+      display: grid;
+      grid-template-columns: 295px minmax(0, 1fr);
+      gap: 20px;
+      overflow-y: auto;
+      align-items: center;
+    }
+    .guide-anim-stage {
+      height: 300px;
+      border-radius: 14px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      overflow: hidden;
+      padding: 14px;
+    }
+    .guide-phone {
+      width: 174px;
+      height: 266px;
+      border-radius: 22px;
+      background: var(--bg-card);
+      border: 2px solid var(--border);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      position: relative;
+    }
+    .guide-phone-notch {
+      width: 52px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--border);
+      margin: 8px auto 6px;
+      flex-shrink: 0;
+    }
+    .guide-phone-screen {
+      flex: 1;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-size: 10.5px;
+      color: var(--text);
+    }
+    .guide-phone-hdr {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text);
+      padding-bottom: 5px;
+      border-bottom: 1px solid var(--border);
+    }
+    .guide-phone-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 8px;
+      border-radius: 7px;
+      background: var(--bg-tertiary);
+      border: 1px solid var(--border);
+      font-size: 10px;
+      position: relative;
+    }
+    .guide-phone-row.highlight {
+      border-color: var(--accent);
+      background: var(--accent-dim);
+    }
+    .guide-tap-ring {
+      position: absolute;
+      right: 14px;
+      top: 50%;
+      width: 18px;
+      height: 18px;
+      margin-top: -9px;
+      border-radius: 50%;
+      border: 2px solid var(--accent);
+      animation: guideTap 1.4s ease-out infinite;
+      pointer-events: none;
+    }
+    @keyframes guideTap {
+      0% { transform: scale(0.5); opacity: 1; }
+      100% { transform: scale(1.7); opacity: 0; }
+    }
+    .guide-phone-toast {
+      margin-top: auto;
+      padding: 6px 8px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: #FFFFFF;
+      font-size: 9.5px;
+      font-weight: 600;
+      text-align: center;
+    }
+    .guide-switch {
+      width: 30px;
+      height: 16px;
+      border-radius: 999px;
+      background: var(--border);
+      position: relative;
+      flex-shrink: 0;
+    }
+    .guide-switch-knob {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      animation: guideSwitchOn 2.2s ease-in-out infinite;
+    }
+    @keyframes guideSwitchOn {
+      0%, 25% { transform: translateX(0); background: var(--text-dim); }
+      45%, 85% { transform: translateX(14px); background: #FFFFFF; }
+      100% { transform: translateX(0); background: var(--text-dim); }
+    }
+    .guide-stream-dash {
+      stroke-dasharray: 5 5;
+      animation: guideFlow 1.2s linear infinite;
+    }
+    @keyframes guideFlow {
+      to { stroke-dashoffset: -20; }
+    }
+    .guide-usb-cable {
+      animation: guideCableSlide 2.2s ease-in-out infinite;
+    }
+    @keyframes guideCableSlide {
+      0%, 20% { transform: translateY(14px); opacity: 0.7; }
+      45%, 85% { transform: translateY(0); opacity: 1; }
+      100% { transform: translateY(14px); opacity: 0.7; }
+    }
+    .guide-content {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+    .guide-step-title {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: -0.015em;
+    }
+    .guide-step-desc {
+      font-size: 13px;
+      color: var(--text-dim);
+      line-height: 1.55;
+    }
+    .guide-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-left: 0;
+      list-style: none;
+    }
+    .guide-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      font-size: 12.5px;
+      color: var(--text);
+      line-height: 1.45;
+    }
+    .guide-num {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--accent-dim);
+      color: var(--accent);
+      font-size: 11px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    .guide-tip-box {
+      padding: 9px 11px;
+      border-radius: 9px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      font-size: 11.5px;
+      color: var(--text-dim);
+      line-height: 1.45;
+    }
+    .guide-mode-tabs {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+      padding: 3px;
+      border-radius: 9px;
+      background: var(--bg-primary);
+      border: 1px solid var(--border);
+    }
+    .guide-mode-tab {
+      padding: 7px 10px;
+      border-radius: 6px;
+      border: none;
+      background: transparent;
+      color: var(--text-dim);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .guide-mode-tab.active {
+      background: var(--selected-gradient);
+      color: #FFFFFF;
+    }
+    .guide-footer {
+      padding: 12px 18px;
+      border-top: 1px solid var(--border);
+      background: var(--bg-card);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .guide-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      color: var(--text-dim);
+      cursor: pointer;
+      user-select: none;
+    }
+    .guide-footer-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Stage Lens Pills, Histogram, Mini Mode & Custom Scenes */
+    .preview-top-left-bar {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      z-index: 6;
+      max-width: calc(100% - 170px);
+      flex-wrap: wrap;
+    }
+    .stage-lens-pills {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 3px;
+      border-radius: 999px;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(16px);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+    }
+    .stage-lens-pills.hidden { display: none; }
+    .lens-pill-btn {
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: none;
+      background: transparent;
+      color: var(--text-dim);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+      white-space: nowrap;
+    }
+    .lens-pill-btn:hover { color: var(--text); background: var(--bg-hover); }
+    .lens-pill-btn.active {
+      background: var(--selected-gradient);
+      color: #FFFFFF;
+    }
+    .histogram-wrap {
+      padding: 8px;
+      border-radius: 8px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+    }
+    .histogram-canvas {
+      width: 100%;
+      height: 54px;
+      display: block;
+      border-radius: 4px;
+    }
+    .app.mini-mode .studio-left-rail,
+    .app.mini-mode .sidebar,
+    .app.mini-mode .topbar-center,
+    .app.mini-mode .studio-badge,
+    .app.mini-mode .bottom-bar-specs {
+      display: none !important;
+    }
+    .app.mini-mode .studio-topbar { height: 38px; padding: 0 10px; }
+    .app.mini-mode .center-stage-col { padding: 6px; gap: 6px; }
+    .app.mini-mode .studio-bottom-bar { height: 42px; padding: 0 8px; justify-content: center; }
+    .scene-del-btn {
+      width: 20px;
+      height: 20px;
+      border-radius: 5px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .scene-del-btn:hover { background: var(--danger-dim); color: var(--danger); }
     .ico {
       width: 15px;
       height: 15px;
@@ -1113,9 +1513,6 @@
     }
 
     .status-badge {
-      position: absolute;
-      top: 14px;
-      left: 14px;
       display: flex;
       align-items: center;
       gap: 8px;
@@ -1126,8 +1523,6 @@
       border-radius: 999px;
       font-size: 12px;
       font-weight: 600;
-      z-index: 2;
-      max-width: calc(100% - 170px);
     }
     .status-dot {
       width: 8px;
@@ -1871,6 +2266,9 @@
     <symbol id="i-usb" viewBox="0 0 24 24"><rect width="8" height="10" x="8" y="7" rx="1.5"/><path d="M10 7V3h4v4"/><path d="M12 17v4"/></symbol>
     <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></symbol>
+    <symbol id="i-minimize" viewBox="0 0 24 24"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" x2="21" y1="10" y2="3"/><line x1="3" x2="10" y1="21" y2="14"/></symbol>
+    <symbol id="i-barchart" viewBox="0 0 24 24"><line x1="12" x2="12" y1="20" y2="10"/><line x1="18" x2="18" y1="20" y2="4"/><line x1="6" x2="6" y1="20" y2="16"/></symbol>
+    <symbol id="i-battery" viewBox="0 0 24 24"><rect width="16" height="10" x="2" y="7" rx="2"/><line x1="22" x2="22" y1="11" y2="13"/></symbol>
   </svg>
   <div class="app">
     <header class="studio-topbar">
@@ -1892,8 +2290,9 @@
       </div>
 
       <div class="topbar-right">
+        <button type="button" class="topbar-icon-btn" id="miniModeBtn" onclick="toggleMiniMode()" title="Compact In-Call Mini Mode"><svg class="ico"><use href="#i-minimize"/></svg></button>
         <button type="button" class="topbar-icon-btn" id="themeToggleBtn" onclick="toggleTheme()" title="Switch Dark / Light Theme"><svg class="ico"><use href="#i-sun"/></svg></button>
-        <button type="button" class="topbar-icon-btn" onclick="switchTopNav('settings')" title="Effects &amp; Keyboard Shortcuts"><svg class="ico"><use href="#i-help"/></svg></button>
+        <button type="button" class="topbar-icon-btn" onclick="openSetupGuide(0)" title="First-Time Setup Guide"><svg class="ico"><use href="#i-help"/></svg></button>
         <button type="button" class="topbar-icon-btn active" id="toggleLeftRailBtn" onclick="toggleStudioRail('left')" title="Toggle Scenes &amp; Looks rail"><svg class="ico"><use href="#i-panel-left"/></svg></button>
         <button type="button" class="topbar-icon-btn active" id="toggleRightRailBtn" onclick="toggleStudioRail('right')" title="Toggle Inspector panel"><svg class="ico"><use href="#i-panel-right"/></svg></button>
       </div>
@@ -1905,58 +2304,64 @@
           <div class="rail-section">
             <div class="rail-heading">
               <span>Scenes</span>
-              <button type="button" class="rail-add-btn" onclick="saveStudioProfilePrompt(); switchToTab('camera');" title="Save current setup as profile"><svg class="ico ico-sm"><use href="#i-plus"/></svg></button>
-            </div>
+              <button type="button" class="rail-add-btn" onclick="openNewScenePrompt()" title="Save current setup as a custom scene"><svg class="ico ico-sm"><use href="#i-plus"/></svg></button>
+          </div>
+            <div id="newSceneInputRow" class="field-row hidden" style="margin-bottom:8px;">
+              <input type="text" id="newSceneNameInput" maxlength="24" placeholder="Scene name...">
+              <button type="button" class="btn btn-primary btn-sm" onclick="confirmSaveCustomScene()">Save</button>
+              <button type="button" class="btn btn-ghost btn-sm" onclick="cancelNewScenePrompt()"><svg class="ico ico-sm"><use href="#i-close"/></svg></button>
+          </div>
             <div class="scene-list" id="studioSceneList">
               <button type="button" class="scene-card active" data-scene="clean" onclick="applyStudioScene('clean')">
                 <div class="scene-thumb"><svg class="ico"><use href="#i-video"/></svg></div>
                 <div class="scene-meta">
                   <div class="scene-name">Studio Clean</div>
                   <div class="scene-sub">1.0x · Natural</div>
-                </div>
+              </div>
               </button>
               <button type="button" class="scene-card" data-scene="closeup" onclick="applyStudioScene('closeup')">
                 <div class="scene-thumb"><svg class="ico"><use href="#i-user"/></svg></div>
                 <div class="scene-meta">
                   <div class="scene-name">Close-Up</div>
                   <div class="scene-sub">1.5x · Crisp</div>
-                </div>
+              </div>
               </button>
               <button type="button" class="scene-card" data-scene="desk" onclick="applyStudioScene('desk')">
                 <div class="scene-thumb"><svg class="ico"><use href="#i-sun"/></svg></div>
                 <div class="scene-meta">
                   <div class="scene-name">Bright Desk</div>
                   <div class="scene-sub">1.2x · Bright Look</div>
-                </div>
+              </div>
               </button>
               <button type="button" class="scene-card" data-scene="bokeh" onclick="applyStudioScene('bokeh')">
                 <div class="scene-thumb"><svg class="ico"><use href="#i-aperture"/></svg></div>
                 <div class="scene-meta">
                   <div class="scene-name">Portrait Bokeh</div>
                   <div class="scene-sub">Blur BG · Filmic</div>
-                </div>
+              </div>
               </button>
               <button type="button" class="scene-card" data-scene="presenter" onclick="applyStudioScene('presenter')">
                 <div class="scene-thumb"><svg class="ico"><use href="#i-tag"/></svg></div>
                 <div class="scene-meta">
                   <div class="scene-name">Presenter</div>
                   <div class="scene-sub">Lower-Third · Bright</div>
-                </div>
+              </div>
               </button>
               <button type="button" class="scene-card" data-scene="lowlight" onclick="applyStudioScene('lowlight')">
                 <div class="scene-thumb"><svg class="ico"><use href="#i-moon"/></svg></div>
                 <div class="scene-meta">
                   <div class="scene-name">Low Light</div>
                   <div class="scene-sub">HDR Boost · Warm</div>
-                </div>
+              </div>
               </button>
-            </div>
+          </div>
+            <div class="scene-list" id="customSceneList" style="margin-top:7px;"></div>
           </div>
 
           <div class="rail-section">
             <div class="rail-heading">
               <span>Looks</span>
-            </div>
+          </div>
             <div class="look-grid" id="studioLookGrid">
               <button type="button" class="look-tile active" data-look="natural" onclick="selectStudioLook('natural')">
                 <div class="look-swatch" style="background:linear-gradient(135deg,#2a3a52 0%,#4f6b7a 60%,#1c2536 100%)"></div>
@@ -1982,7 +2387,7 @@
                 <div class="look-swatch" style="background:linear-gradient(135deg,#d4d4d8 0%,#71717a 55%,#18181b 100%)"></div>
                 <span>Mono</span>
               </button>
-            </div>
+          </div>
           </div>
         </div>
 
@@ -1992,7 +2397,7 @@
             <div>
               <div class="rail-status-title" id="railStatusTitle">Virtual Camera</div>
               <div class="rail-status-sub" id="railStatusSub">Ready to use</div>
-            </div>
+          </div>
           </div>
         </div>
       </aside>
@@ -2007,7 +2412,7 @@
             <div class="preview-privacy-veil hidden" id="previewPrivacyVeil">
               <div class="privacy-badge"><svg class="ico ico-sm"><use href="#i-eye-off"/></svg> Privacy Veil Active</div>
               <div class="privacy-sub">Output &amp; preview are frosted. Press P or click Privacy below to resume.</div>
-            </div>
+          </div>
             <div class="preview-overlay" id="previewOverlay">
               <div class="preview-empty-card">
                 <div class="preview-icon-ring" id="previewIconRing"><img src="icon.png" alt="PopDroidCam" class="preview-logo-img"></div>
@@ -2018,39 +2423,42 @@
                   <div class="readiness-row">
                     <span class="readiness-label"><svg class="ico ico-sm"><use href="#i-smartphone"/></svg> Phone</span>
                     <span class="readiness-val muted" id="standbyPhoneVal">No device</span>
-                  </div>
+                </div>
                   <div class="readiness-row">
                     <span class="readiness-label"><svg class="ico ico-sm"><use href="#i-camera"/></svg> Camera</span>
                     <span class="readiness-val muted" id="standbyCameraVal">Not detected</span>
-                  </div>
+                </div>
                   <div class="readiness-row">
                     <span class="readiness-label"><svg class="ico ico-sm"><use href="#i-monitor"/></svg> Output</span>
                     <span class="readiness-val" id="standbyOutputVal">Virtual Webcam</span>
-                  </div>
                 </div>
+              </div>
                 <div class="preview-hint hidden" id="previewHint">Select your lens &amp; resolution on the right, then click Start Camera.</div>
                 <div class="preview-overlay-actions">
                   <button type="button" class="btn-cta-gradient" id="standbyStartBtn" onclick="startStream()"><svg class="ico ico-sm"><use href="#i-play"/></svg> Start Camera</button>
                   <button class="preview-btn primary hidden" id="refreshPreviewBtn" onclick="retryPreview()"><svg class="ico ico-sm"><use href="#i-refresh"/></svg> Resume Preview</button>
-                </div>
               </div>
             </div>
+          </div>
             <div class="preview-flash" id="previewFlash"></div>
-            <div class="status-badge">
-              <div class="status-dot" id="statusDot"></div>
-              <span id="statusText">Checking...</span>
-              <span id="statusConfig" class="config-info"></span>
-              <span id="statusStats" class="latency-badge hidden" style="margin-left:4px;"></span>
-              <span id="statusLatency" class="latency-badge hidden" style="margin-left:4px;"><span class="latency-dot"></span><span id="statusLatencyText">-- ms</span></span>
+            <div class="preview-top-left-bar">
+              <div class="status-badge">
+                <div class="status-dot" id="statusDot"></div>
+                <span id="statusText">Checking...</span>
+                <span id="statusConfig" class="config-info"></span>
+                <span id="statusStats" class="latency-badge hidden" style="margin-left:4px;"></span>
+                <span id="statusLatency" class="latency-badge hidden" style="margin-left:4px;"><span class="latency-dot"></span><span id="statusLatencyText">-- ms</span></span>
+              </div>
+              <div class="stage-lens-pills hidden" id="stageLensPills"></div>
             </div>
             <div class="preview-top-actions">
               <button type="button" class="transport-icon-btn" id="stageGridBtn" onclick="toggleGridOverlay()" title="Toggle Rule-of-Thirds Grid" style="width:32px;height:32px;"><svg class="ico"><use href="#i-grid"/></svg></button>
               <button class="preview-stop-btn hidden" id="stopPreviewBtn" onclick="disablePreview()"><svg class="ico ico-sm"><use href="#i-stop"/></svg> Pause</button>
               <button type="button" class="transport-icon-btn" onclick="toggleStudioExpand()" title="Expand / Restore Preview" style="width:32px;height:32px;"><svg class="ico"><use href="#i-expand"/></svg></button>
-            </div>
+          </div>
             <div class="preview-bottom-dock">
               <div class="preview-bottom-bar hidden" id="previewBottomBar"></div>
-            </div>
+          </div>
           </div>
         </div>
 
@@ -2092,33 +2500,34 @@
             <div class="card-header">
               <div class="section-title"><svg class="ico ico-sm"><use href="#i-layers"/></svg> Studio Profiles</div>
               <button type="button" class="btn btn-ghost btn-sm" onclick="saveStudioProfilePrompt()" title="Save current camera, framing &amp; look as a named profile"><svg class="ico ico-sm"><use href="#i-plus"/></svg> New</button>
-            </div>
+          </div>
             <div class="field-row">
               <select id="studioProfileSelect" onchange="loadStudioProfile(this.value)">
                 <option value="">Default Setup</option>
               </select>
               <button type="button" class="btn btn-ghost btn-icon" id="deleteProfileBtn" onclick="deleteSelectedStudioProfile()" title="Delete selected profile" disabled><svg class="ico ico-sm"><use href="#i-trash"/></svg></button>
-            </div>
+          </div>
             <div id="profileSaveRow" class="field-row hidden" style="margin-top:8px;">
               <input type="text" id="newProfileNameInput" placeholder="Profile name (e.g. Desk Call)">
               <button type="button" class="btn btn-primary btn-sm" onclick="confirmSaveStudioProfile()">Save</button>
               <button type="button" class="btn btn-ghost btn-sm" onclick="cancelSaveStudioProfile()"><svg class="ico ico-sm"><use href="#i-close"/></svg></button>
-            </div>
+          </div>
           </div>
 
           <div class="card">
             <div class="card-header">
               <div class="section-title"><svg class="ico ico-sm"><use href="#i-smartphone"/></svg> Device</div>
               <span id="deviceConnectionBadge" class="connection-badge hidden"></span>
-            </div>
+          </div>
             <div class="field">
               <div class="field-row">
                 <select id="deviceSelect"><option value="">Select device...</option></select>
                 <button class="btn btn-ghost btn-icon" id="refreshDevicesBtn" onclick="refreshDevices()" title="Refresh devices"><svg class="ico ico-sm"><use href="#i-refresh"/></svg></button>
-              </div>
             </div>
+          </div>
 
             <div id="deviceStatusBanner" class="status-banner hidden"></div>
+            <div id="lowBatteryPill" class="status-banner warning hidden"></div>
 
             <div id="homeQuickConnectCard" class="quick-connect-card hidden">
               <div class="quick-connect-header">
@@ -2126,32 +2535,32 @@
                   <div class="quick-connect-label"><svg class="ico ico-sm"><use href="#i-zap"/></svg> Quick Connect</div>
                   <div class="quick-connect-target" id="homeQuickConnectTarget">192.168.1.100:5555</div>
                   <div class="quick-connect-sub" id="homeQuickConnectSub">Last connected device</div>
-                </div>
-                <button class="btn btn-primary btn-sm" id="homeQuickConnectBtn" onclick="quickConnectLastDevice()">Connect</button>
               </div>
+                <button class="btn btn-primary btn-sm" id="homeQuickConnectBtn" onclick="quickConnectLastDevice()">Connect</button>
             </div>
+          </div>
           </div>
 
           <div class="card">
             <div class="card-header">
               <div class="section-title"><svg class="ico ico-sm"><use href="#i-camera"/></svg> Camera &amp; Stream</div>
               <button class="btn btn-ghost btn-sm" id="detectCamerasBtn" onclick="detectCameras()" title="Detect available phone lenses"><svg class="ico ico-sm"><use href="#i-refresh"/></svg> Detect</button>
-            </div>
+          </div>
 
             <div class="field">
               <label class="field-label">Lens</label>
               <select id="cameraSelect"><option value="">Detect first...</option></select>
-            </div>
+          </div>
 
             <div class="grid-3" style="margin-bottom:10px;">
               <div class="field" style="margin-bottom:0;">
                 <label class="field-label">Resolution</label>
                 <select id="resolutionSelect"><option value="">-</option></select>
-              </div>
+            </div>
               <div class="field" style="margin-bottom:0;">
                 <label class="field-label">FPS</label>
                 <select id="fpsSelect"><option value="">-</option></select>
-              </div>
+            </div>
               <div class="field" style="margin-bottom:0;">
                 <label class="field-label">Quality</label>
                 <select id="qualitySelect">
@@ -2160,26 +2569,27 @@
                   <option value="high" selected>High</option>
                   <option value="ultra">Ultra</option>
                 </select>
-              </div>
             </div>
+          </div>
 
-            <div class="grid-2" style="margin-top:8px;">
-              <button type="button" class="btn btn-toggle" id="stayAwakeBtn" onclick="toggleStayAwake()" title="Keep phone screen awake while streaming"><svg class="ico ico-sm"><use href="#i-sun"/></svg> Awake: Off</button>
-              <button type="button" class="btn btn-toggle" id="screenOffBtn" onclick="toggleScreenOff()" title="Turn phone screen off while streaming to save battery"><svg class="ico ico-sm"><use href="#i-moon"/></svg> Screen Off: Off</button>
-            </div>
+            <div class="grid-3" style="margin-top:8px;">
+              <button type="button" class="btn btn-toggle" id="stayAwakeBtn" onclick="toggleStayAwake()" title="Keep phone screen awake while streaming"><svg class="ico ico-sm"><use href="#i-sun"/></svg> Awake</button>
+              <button type="button" class="btn btn-toggle" id="screenOffBtn" onclick="toggleScreenOff()" title="Turn phone screen off while streaming to save battery"><svg class="ico ico-sm"><use href="#i-moon"/></svg> Screen Off</button>
+              <button type="button" class="btn btn-toggle" id="ecoModeBtn" onclick="toggleEcoMode()" title="Long-call Eco Mode: Screen Off + 30fps + 8 Mbps"><svg class="ico ico-sm"><use href="#i-battery"/></svg> Eco</button>
+          </div>
           </div>
 
           <div class="card">
             <div class="card-header">
               <div class="section-title"><svg class="ico ico-sm"><use href="#i-crop"/></svg> Framing &amp; Adjustments</div>
               <button type="button" class="btn btn-ghost btn-sm" onclick="resetStudioFraming()" title="Reset framing &amp; adjustments"><svg class="ico ico-sm"><use href="#i-refresh"/></svg> Reset</button>
-            </div>
+          </div>
 
             <div class="grid-3" style="margin-bottom:12px;">
               <button type="button" class="btn btn-toggle" id="mirrorToggleBtn" onclick="toggleMirror()"><svg class="ico ico-sm"><use href="#i-flip"/></svg> Mirror</button>
               <button type="button" class="btn btn-toggle" id="homeTorchBtn" onclick="toggleTorch()" disabled title="Toggle phone flashlight (available while streaming)"><svg class="ico ico-sm"><use href="#i-zap"/></svg> Flash</button>
               <button type="button" class="btn btn-toggle" id="gridToggleBtn" onclick="toggleGridOverlay()" title="Toggle Rule-of-Thirds grid overlay"><svg class="ico ico-sm"><use href="#i-grid"/></svg> Grid</button>
-            </div>
+          </div>
 
             <div class="field">
               <label class="field-label">
@@ -2187,7 +2597,7 @@
                 <span class="value-badge" id="rotationValueLabel">0°</span>
               </label>
               <input type="range" id="rotationSlider" min="0" max="270" step="90" value="0">
-            </div>
+          </div>
 
             <div class="field">
               <label class="field-label">
@@ -2195,7 +2605,7 @@
                 <span class="value-badge" id="zoomValueLabel">1.0x</span>
               </label>
               <input type="range" id="zoomSlider" min="1" max="4" step="0.1" value="1">
-            </div>
+          </div>
 
             <div class="grid-2">
               <div class="field">
@@ -2204,15 +2614,24 @@
                   <span class="value-badge" id="panXLabel">0%</span>
                 </label>
                 <input type="range" id="panXSlider" min="-100" max="100" step="2" value="0">
-              </div>
+            </div>
               <div class="field">
                 <label class="field-label">
                   <span>Pan Y</span>
                   <span class="value-badge" id="panYLabel">0%</span>
                 </label>
                 <input type="range" id="panYSlider" min="-100" max="100" step="2" value="0">
+            </div>
+            <div class="field" style="margin-top:8px;">
+              <label class="field-label">Aspect Ratio</label>
+              <div class="preset-pills" id="aspectRatioRow" style="margin-bottom:0;">
+                <button type="button" class="preset-pill active" data-ar="16:9" onclick="setAspectRatio('16:9')">16:9</button>
+                <button type="button" class="preset-pill" data-ar="4:3" onclick="setAspectRatio('4:3')">4:3</button>
+                <button type="button" class="preset-pill" data-ar="1:1" onclick="setAspectRatio('1:1')">1:1</button>
+                <button type="button" class="preset-pill" data-ar="9:16" onclick="setAspectRatio('9:16')">9:16</button>
               </div>
             </div>
+          </div>
           </div>
         </div>
 
@@ -2220,11 +2639,11 @@
           <div class="card">
             <div class="card-header">
               <div class="section-title"><svg class="ico ico-sm"><use href="#i-target"/></svg> Phone Lens &amp; Camera2</div>
-            </div>
+          </div>
 
             <div id="hwControlStatus" class="hw-status-pill">
               Start the camera to enable hardware lens, focus, exposure &amp; HDR controls.
-            </div>
+          </div>
 
             <div class="field">
               <label class="field-label">Focus Mode</label>
@@ -2235,13 +2654,13 @@
                   <option value="manual">Manual</option>
                 </select>
                 <button class="btn btn-ghost" id="focusTriggerBtn" onclick="triggerFocus()" disabled title="Run Auto-Focus once"><svg class="ico ico-sm"><use href="#i-target"/></svg> AF</button>
-              </div>
             </div>
+          </div>
 
             <div class="grid-2">
               <button class="btn btn-ghost" id="focusLockBtn" onclick="toggleFocusLock()" disabled><svg class="ico ico-sm"><use href="#i-unlock"/></svg> Lock AF</button>
               <button class="btn btn-ghost" id="meteringResetBtn" onclick="resetMetering()" disabled title="Reset tap-to-focus &amp; metering region"><svg class="ico ico-sm"><use href="#i-refresh"/></svg> Reset Area</button>
-            </div>
+          </div>
 
             <div class="field">
               <label class="field-label">
@@ -2249,7 +2668,7 @@
                 <span class="value-badge" id="focusDistLabel">Auto</span>
               </label>
               <input type="range" id="focusDistSlider" min="0" max="10" step="0.1" value="0" disabled>
-            </div>
+          </div>
 
             <div class="field">
               <label class="field-label">
@@ -2257,36 +2676,36 @@
                 <span class="value-badge" id="evValueLabel">0</span>
               </label>
               <input type="range" id="evSlider" min="-12" max="12" step="1" value="0" disabled>
-            </div>
+          </div>
 
             <div class="grid-2">
               <button class="btn btn-ghost" id="aeLockBtn" onclick="toggleAeLock()" disabled><svg class="ico ico-sm"><use href="#i-unlock"/></svg> Lock AE</button>
               <button class="btn btn-ghost" id="awbLockBtn" onclick="toggleAwbLock()" disabled><svg class="ico ico-sm"><use href="#i-unlock"/></svg> Lock WB</button>
-            </div>
+          </div>
 
             <div class="grid-3">
               <button class="btn btn-ghost" id="hdrBtn" onclick="toggleHdr()" disabled>HDR: Off</button>
               <button class="btn btn-ghost" id="stabBtn" onclick="toggleStab()" disabled>Stab: Off</button>
               <button class="btn btn-ghost" id="torchBtn" onclick="toggleTorch()" disabled><svg class="ico ico-sm"><use href="#i-zap"/></svg> Off</button>
-            </div>
+          </div>
           </div>
 
           <div class="card">
             <div class="card-header">
               <div class="section-title"><svg class="ico ico-sm"><use href="#i-palette"/></svg> PC Image Tuning</div>
               <button class="btn btn-ghost btn-sm" id="resetTuningBtn" onclick="resetImageTuning()"><svg class="ico ico-sm"><use href="#i-refresh"/></svg> Reset</button>
-            </div>
+          </div>
 
             <div id="fxTuningNotice" class="hw-status-pill hidden">
               Live color tuning requires the Linux FX pipeline (<code>PopDroidCam-Raw</code>).
-            </div>
+          </div>
 
             <div class="preset-pills" id="colorPresetRow">
               <button type="button" class="preset-pill" data-preset="natural" onclick="applyColorPreset('natural')">Natural</button>
               <button type="button" class="preset-pill" data-preset="bright" onclick="applyColorPreset('bright')">Bright</button>
               <button type="button" class="preset-pill" data-preset="warm" onclick="applyColorPreset('warm')">Warm</button>
               <button type="button" class="preset-pill" data-preset="lowlight" onclick="applyColorPreset('lowlight')">Low Light</button>
-            </div>
+          </div>
 
             <div class="field">
               <label class="field-label">
@@ -2294,7 +2713,7 @@
                 <span class="value-badge" id="brightnessLabel">0</span>
               </label>
               <input type="range" id="brightnessSlider" min="-50" max="50" step="1" value="0">
-            </div>
+          </div>
 
             <div class="field">
               <label class="field-label">
@@ -2302,7 +2721,7 @@
                 <span class="value-badge" id="contrastLabel">1.00x</span>
               </label>
               <input type="range" id="contrastSlider" min="0.5" max="2" step="0.05" value="1">
-            </div>
+          </div>
 
             <div class="field">
               <label class="field-label">
@@ -2310,7 +2729,7 @@
                 <span class="value-badge" id="saturationLabel">1.00x</span>
               </label>
               <input type="range" id="saturationSlider" min="0" max="2" step="0.05" value="1">
-            </div>
+          </div>
 
             <div class="field">
               <label class="field-label">
@@ -2318,7 +2737,7 @@
                 <span class="value-badge" id="toneBoostLabel">0%</span>
               </label>
               <input type="range" id="toneBoostSlider" min="0" max="100" step="5" value="0">
-            </div>
+          </div>
 
             <div class="grid-2">
               <div class="field">
@@ -2327,15 +2746,15 @@
                   <span class="value-badge" id="temperatureLabel">0</span>
                 </label>
                 <input type="range" id="temperatureSlider" min="-50" max="50" step="1" value="0">
-              </div>
+            </div>
               <div class="field">
                 <label class="field-label">
                   <span>Tint</span>
                   <span class="value-badge" id="tintLabel">0</span>
                 </label>
                 <input type="range" id="tintSlider" min="-50" max="50" step="1" value="0">
-              </div>
             </div>
+          </div>
 
             <div class="grid-2">
               <div class="field">
@@ -2344,21 +2763,21 @@
                   <span class="value-badge" id="gammaLabel">1.00</span>
                 </label>
                 <input type="range" id="gammaSlider" min="0.5" max="2" step="0.05" value="1">
-              </div>
+            </div>
               <div class="field">
                 <label class="field-label">
                   <span>Sharpness</span>
                   <span class="value-badge" id="sharpnessLabel">0%</span>
                 </label>
                 <input type="range" id="sharpnessSlider" min="0" max="200" step="5" value="0">
-              </div>
             </div>
+          </div>
           </div>
 
           <div class="card">
             <div class="card-header">
               <div class="section-title"><svg class="ico ico-sm"><use href="#i-film"/></svg> Cinematic LUTs &amp; Filters</div>
-            </div>
+          </div>
             <div class="field">
               <select id="lutSelect" onchange="scheduleLiveEffects()">
                 <option value="none">None (Original)</option>
@@ -2368,41 +2787,41 @@
                 <option value="bw_noir">B&amp;W Noir</option>
                 <option value="golden">Golden Hour</option>
               </select>
-            </div>
+          </div>
             <div class="field">
               <label class="field-label">
                 <span>LUT Intensity</span>
                 <span class="value-badge" id="lutStrengthLabel">100%</span>
               </label>
               <input type="range" id="lutStrengthSlider" min="0" max="100" step="5" value="100">
-            </div>
+          </div>
           </div>
 
           <div class="card">
             <div class="card-header">
               <div class="section-title"><svg class="ico ico-sm"><use href="#i-aperture"/></svg> Portrait, Spotlight &amp; Framing</div>
               <button type="button" class="btn btn-toggle btn-sm" id="autoFrameBtn" onclick="toggleAutoFraming()"><svg class="ico ico-sm"><use href="#i-scan"/></svg> Auto-Frame: Off</button>
-            </div>
+          </div>
             <div class="field">
               <label class="field-label">
                 <span>Portrait Bokeh Blur</span>
                 <span class="value-badge" id="bokehLabel">0%</span>
               </label>
               <input type="range" id="bokehSlider" min="0" max="100" step="5" value="0">
-            </div>
+          </div>
             <div class="field">
               <label class="field-label">
                 <span>Spotlight Face Lift</span>
                 <span class="value-badge" id="spotlightLabel">0%</span>
               </label>
               <input type="range" id="spotlightSlider" min="0" max="100" step="5" value="0">
-            </div>
+          </div>
           </div>
 
           <div class="card">
             <div class="card-header">
               <div class="section-title"><svg class="ico ico-sm"><use href="#i-tag"/></svg> Overlays &amp; Lower-Thirds</div>
-            </div>
+          </div>
             <div class="field">
               <label class="field-label">Overlay Style</label>
               <select id="overlayModeSelect" onchange="scheduleLiveEffects()">
@@ -2410,17 +2829,66 @@
                 <option value="lower_third">Lower-Third Name Badge</option>
                 <option value="frame">Studio Border Frame</option>
               </select>
-            </div>
+          </div>
             <div class="field">
               <label class="field-label">Lower-Third Text</label>
               <input type="text" id="overlayTextInput" maxlength="48" placeholder="Your Name - Role" oninput="scheduleLiveEffects()">
+          </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="section-title"><svg class="ico ico-sm"><use href="#i-barchart"/></svg> Exposure Histogram</div>
+              <span class="value-badge" id="histogramClipBadge">Balanced</span>
+            </div>
+            <div class="histogram-wrap">
+              <canvas id="lumaHistogramCanvas" class="histogram-canvas" width="256" height="56"></canvas>
+            </div>
+            <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--text-tertiary);margin-top:4px;">
+              <span>Shadows</span>
+              <span>Midtones</span>
+              <span>Highlights</span>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="section-title"><svg class="ico ico-sm"><use href="#i-record"/></svg> Recording Settings</div>
+            </div>
+            <div class="grid-2" style="margin-bottom:8px;">
+              <div class="field" style="margin-bottom:0;">
+                <label class="field-label">Format</label>
+                <select id="recFormatSelect" onchange="saveRecordingSettings()">
+                  <option value="mp4">MP4 (.mp4)</option>
+                  <option value="mkv">MKV (.mkv)</option>
+                  <option value="webm">WebM (.webm)</option>
+                </select>
+              </div>
+              <div class="field" style="margin-bottom:0;">
+                <label class="field-label">Resolution</label>
+                <select id="recResolutionSelect" onchange="saveRecordingSettings()">
+                  <option value="source">Match Stream</option>
+                  <option value="1080">1080p</option>
+                  <option value="720">720p</option>
+                  <option value="480">480p</option>
+                </select>
+              </div>
+            </div>
+            <div class="field" style="margin-bottom:0;">
+              <label class="field-label">Bitrate</label>
+              <select id="recBitrateSelect" onchange="saveRecordingSettings()">
+                <option value="4000000">4 Mbps (Compact)</option>
+                <option value="8000000" selected>8 Mbps (Standard)</option>
+                <option value="16000000">16 Mbps (High)</option>
+                <option value="24000000">24 Mbps (Studio)</option>
+              </select>
             </div>
           </div>
 
           <div class="card">
             <div class="card-header">
               <div class="section-title"><svg class="ico ico-sm"><use href="#i-keyboard"/></svg> Keyboard Shortcuts</div>
-            </div>
+          </div>
             <div class="shortcut-list">
               <div class="shortcut-row"><span>Start / Stop Camera</span><kbd>Space</kbd></div>
               <div class="shortcut-row"><span>Toggle Mirror</span><kbd>M</kbd></div>
@@ -2428,7 +2896,17 @@
               <div class="shortcut-row"><span>Rotate 90°</span><kbd>R</kbd></div>
               <div class="shortcut-row"><span>Take Snapshot</span><kbd>S</kbd></div>
               <div class="shortcut-row"><span>Reset Focus / Metering</span><kbd>Esc</kbd></div>
-            </div>
+          </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="section-title"><svg class="ico ico-sm"><use href="#i-help"/></svg> Phone Setup Guide</div>
+          </div>
+            <p style="font-size:12px;color:var(--text-dim);line-height:1.45;margin-bottom:10px;">
+              Step-by-step animated walkthrough for Developer Mode, USB Debugging, and Wired or Wireless setup.
+            </p>
+            <button type="button" class="btn btn-ghost" onclick="openSetupGuide(0)" style="width:100%;"><svg class="ico ico-sm"><use href="#i-smartphone"/></svg> Open Setup Guide</button>
           </div>
 
           <div class="message" id="controlsMessage"></div>
@@ -2440,52 +2918,52 @@
           <div class="card">
             <div class="card-header">
               <div class="section-title"><svg class="ico ico-sm"><use href="#i-link"/></svg> Pair Device</div>
-            </div>
+          </div>
 
             <div class="segmented">
               <button class="btn btn-ghost" id="pairModeQrBtn" onclick="switchPairMode('qr')"><svg class="ico ico-sm"><use href="#i-qr"/></svg> QR Code</button>
               <button class="btn btn-primary" id="pairModeCodeBtn" onclick="switchPairMode('code')"><svg class="ico ico-sm"><use href="#i-hash"/></svg> Pairing Code</button>
-            </div>
+          </div>
 
             <div id="pairQrBox" class="hidden">
               <div class="qr-box-inner">
                 <div class="qr-frame">
                   <img id="qrCodeImg" width="160" height="160" alt="ADB QR Code" style="display:none;border-radius:4px;">
                   <span id="qrLoadingText" style="color:#52525b;font-size:12px;">Generating QR...</span>
-                </div>
+              </div>
                 <div id="qrStatusText" class="qr-instructions">
                   Scan with Phone → Developer options → Wireless debugging → Pair device with QR code
-                </div>
+              </div>
                 <div class="grid-2" style="width:100%;">
                   <button class="btn btn-ghost" onclick="startQrPairingFlow()"><svg class="ico ico-sm"><use href="#i-refresh"/></svg> New QR</button>
                   <button class="btn btn-ghost" onclick="switchPairMode('code')">Cancel</button>
-                </div>
               </div>
             </div>
+          </div>
 
             <div id="pairCodeBox">
               <div class="field-row" style="margin-bottom: 12px;">
                 <div class="field" style="flex: 2; margin-bottom: 0;">
                   <label class="field-label">IP Address</label>
                   <input type="text" id="pairIp" placeholder="192.168.1.100">
-                </div>
+              </div>
                 <div class="field" style="flex: 1; margin-bottom: 0;">
                   <label class="field-label">Port</label>
                   <input type="text" id="pairPort" placeholder="37123">
-                </div>
               </div>
+            </div>
               <div class="field">
                 <label class="field-label">Pairing Code</label>
                 <input type="text" id="pairCode" placeholder="123456">
-              </div>
-              <button class="btn btn-primary" id="pairBtn" onclick="pairDevice()" style="width: 100%;">Pair Device</button>
             </div>
+              <button class="btn btn-primary" id="pairBtn" onclick="pairDevice()" style="width: 100%;">Pair Device</button>
+          </div>
           </div>
 
           <div class="card" id="wirelessConnectCard">
             <div class="card-header">
               <div class="section-title"><svg class="ico ico-sm"><use href="#i-wifi"/></svg> Wireless Connect</div>
-            </div>
+          </div>
 
             <div id="savedConnectCard" class="quick-connect-card in-connect hidden">
               <div class="quick-connect-header">
@@ -2493,34 +2971,40 @@
                   <div class="quick-connect-label" id="savedConnectLabel">Last Connection</div>
                   <div class="quick-connect-target" id="savedConnectTarget">192.168.1.100:5555</div>
                   <div class="quick-connect-sub" id="savedConnectSub">Ready to connect</div>
-                </div>
-                <button class="btn btn-ghost btn-sm" id="editSavedConnectBtn" onclick="toggleManualConnect(true)">Edit</button>
               </div>
-              <button class="btn btn-primary" id="savedConnectBtn" onclick="connectSavedDevice()" style="width:100%;"><svg class="ico ico-sm"><use href="#i-wifi"/></svg> Connect</button>
+                <button class="btn btn-ghost btn-sm" id="editSavedConnectBtn" onclick="toggleManualConnect(true)">Edit</button>
             </div>
+              <button class="btn btn-primary" id="savedConnectBtn" onclick="connectSavedDevice()" style="width:100%;"><svg class="ico ico-sm"><use href="#i-wifi"/></svg> Connect</button>
+          </div>
 
             <div id="manualConnectBox">
               <div class="field-row" style="margin-bottom: 12px;">
                 <div class="field" style="flex: 2; margin-bottom: 0;">
                   <label class="field-label">IP Address</label>
                   <input type="text" id="connectIp" placeholder="192.168.1.100">
-                </div>
+              </div>
                 <div class="field" style="flex: 1; margin-bottom: 0;">
                   <label class="field-label">Port</label>
                   <input type="text" id="connectPort" placeholder="5555">
-                </div>
               </div>
+            </div>
               <div class="field-row">
                 <button class="btn btn-primary" id="connectBtn" onclick="connectDevice()" style="flex:1;">Connect</button>
                 <button class="btn btn-ghost hidden" id="cancelEditConnectBtn" onclick="toggleManualConnect(false)">Cancel</button>
-              </div>
             </div>
+          </div>
           </div>
 
           <div class="grid-2">
             <button class="btn btn-ghost" id="disconnectBtn" onclick="disconnectDevices()">Disconnect All</button>
             <button class="btn btn-ghost btn-ghost-danger" id="endDebuggingBtn" onclick="endDebuggingSession()">End ADB Session</button>
           </div>
+          <button type="button" class="btn btn-ghost" onclick="openSetupGuide(3)" style="width:100%;margin-top:8px;"><svg class="ico ico-sm"><use href="#i-help"/></svg> View Phone Connection Guide</button>
+
+          <label class="toggle-item" style="margin-top:10px;">
+            <span class="toggle-label"><svg class="ico ico-sm"><use href="#i-zap"/></svg> Auto-start stream on plug-in</span>
+            <input type="checkbox" id="autoStartConnectCheck" onchange="saveAutoStartPref()">
+          </label>
 
           <div class="message" id="connectMessage"></div>
         </div>
@@ -2530,6 +3014,43 @@
         <div class="message" id="cameraMessage"></div>
       </div>
     </aside>
+    </div>
+  </div>
+
+  <!-- First-Time Animated Setup Guide Modal -->
+  <div class="guide-backdrop hidden" id="setupGuideModal" role="dialog" aria-modal="true" aria-labelledby="guideStepTitle">
+    <div class="guide-modal">
+      <div class="guide-header">
+        <div class="guide-title-wrap">
+          <svg class="ico ico-lg" style="color:var(--accent)"><use href="#i-smartphone"/></svg>
+          <span>PopDroidCam Phone Setup Guide</span>
+        </div>
+        <button type="button" class="btn btn-ghost btn-icon" onclick="closeSetupGuide()" title="Close guide"><svg class="ico ico-sm"><use href="#i-close"/></svg></button>
+      </div>
+
+      <div class="guide-stepper" id="guideStepper">
+        <button type="button" class="guide-step-pill active" data-gstep="0" onclick="setGuideStep(0)">1. Welcome</button>
+        <button type="button" class="guide-step-pill" data-gstep="1" onclick="setGuideStep(1)">2. Developer Mode</button>
+        <button type="button" class="guide-step-pill" data-gstep="2" onclick="setGuideStep(2)">3. USB Debugging</button>
+        <button type="button" class="guide-step-pill" data-gstep="3" onclick="setGuideStep(3)">4. Connect</button>
+        <button type="button" class="guide-step-pill" data-gstep="4" onclick="setGuideStep(4)">5. Ready</button>
+      </div>
+
+      <div class="guide-body">
+        <div class="guide-anim-stage" id="guideAnimStage"></div>
+        <div class="guide-content" id="guideContent"></div>
+      </div>
+
+      <div class="guide-footer">
+        <label class="guide-check">
+          <input type="checkbox" id="guideDontShowCheck">
+          <span>Don't show automatically on startup</span>
+        </label>
+        <div class="guide-footer-actions">
+          <button type="button" class="btn btn-ghost" id="guideBackBtn" onclick="prevGuideStep()">Back</button>
+          <button type="button" class="btn btn-primary" id="guideNextBtn" onclick="nextGuideStep()">Next</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -2657,6 +3178,15 @@
         } else {
           phoneEl.textContent = 'No device connected';
           phoneEl.className = 'readiness-val muted';
+        }
+        const lowBatPill = document.getElementById('lowBatteryPill');
+        if (lowBatPill) {
+          if (dev && dev.state === 'device' && typeof dev.battery === 'number' && dev.battery <= 15 && !dev.charging) {
+            lowBatPill.classList.remove('hidden');
+            lowBatPill.title = `Phone battery at ${dev.battery}% — click Eco Mode to save power`;
+          } else {
+            lowBatPill.classList.add('hidden');
+          }
         }
       }
 
@@ -3068,15 +3598,12 @@
         if (status.running) {
           dot.className = 'status-dot live';
           text.textContent = 'LIVE';
-          const rotationText = status.config.rotation && status.config.rotation !== '0' ? ` ${status.config.rotation}°` : '';
-          const qualityText = status.config.quality ? ` ${status.config.quality}` : '';
-          const mirrorText = status.config.mirror === 'on' ? ' mirrored' : '';
-          const zoomText = status.config.zoom && status.config.zoom !== '1x' ? ` ${status.config.zoom}` : '';
-          cfg.textContent = `• ${status.config.res} @ ${status.config.fps}fps${qualityText}${rotationText}${mirrorText}${zoomText}`;
+          cfg.textContent = '';
           startBtn.classList.add('hidden');
           stopBtn.classList.remove('hidden');
           syncLiveStatusPolling(true);
           renderStreamStats(status);
+          syncBottomBarSpecs();
           if (!skipAutoPreview && !wasRunning && !previewManuallyDisabled) {
             previewEnabled = true;
             setTimeout(startPreview, 350);
@@ -3089,6 +3616,7 @@
           stopBtn.classList.add('hidden');
           syncLiveStatusPolling(false);
           renderStreamStats(status);
+          syncBottomBarSpecs();
           if (wasRunning) {
             previewEnabled = false;
             previewManuallyDisabled = false;
@@ -3530,6 +4058,17 @@
         }
         if (shouldDetect) {
           await detectCameras();
+          const devSel = document.getElementById('deviceSelect')?.value || '';
+          if (devSel && localStorage.getItem(AUTO_START_KEY) === '1' && !currentStatus.running && autoStartTriggeredForSerial !== devSel) {
+            const camOk = document.getElementById('cameraSelect')?.value;
+            const resOk = document.getElementById('resolutionSelect')?.value;
+            if (camOk && resOk) {
+              autoStartTriggeredForSerial = devSel;
+              void startStream();
+            }
+          }
+        } else if (!latestDevices.some(d => d.state === 'device')) {
+          autoStartTriggeredForSerial = '';
         }
       })();
       return refreshDevicesPromise;
@@ -3580,6 +4119,7 @@
           camSel.onchange = () => {
             updateCameraOpts();
             savePresets();
+            renderStageLensPills();
             scheduleLiveSwitch();
           };
           const savedCamId = savedPresets?.cameraId;
@@ -3587,6 +4127,7 @@
             ? savedCamId
             : (ids.find(id => cameras[id].facing === 'back') || ids[0]);
           updateCameraOpts(true);
+          renderStageLensPills();
         } catch (e) {
           camSel.innerHTML = '<option value="">Error</option>';
           resSel.innerHTML = '<option value="">-</option>';
@@ -3886,6 +4427,7 @@
         quality: document.getElementById('qualitySelect').value,
         mirror: mirrorState,
         zoom: formatZoomValue(document.getElementById('zoomSlider').value),
+        aspectRatio: currentAspectRatio,
         panX: (Number.parseFloat(document.getElementById('panXSlider')?.value) || 0) / 100,
         panY: (Number.parseFloat(document.getElementById('panYSlider')?.value) || 0) / 100,
         brightness: Number.parseFloat(document.getElementById('brightnessSlider').value) || 0,
@@ -3935,6 +4477,7 @@
           rotation: opts.rotation,
           mirror: opts.mirror,
           zoom: opts.zoom,
+          aspectRatio: opts.aspectRatio,
           panX: opts.panX,
           panY: opts.panY,
           brightness: opts.brightness,
@@ -4891,6 +5434,7 @@
       if (veil) veil.classList.add('hidden');
       if (pbtn) pbtn.classList.remove('privacy-active');
       if (typeof resetImageTuning === 'function') resetImageTuning();
+      setAspectRatio('16:9', false);
       selectStudioLook('natural');
       if (typeof updateZoomLabel === 'function') updateZoomLabel();
       if (typeof updateRotationLabel === 'function') updateRotationLabel();
@@ -4938,7 +5482,7 @@
       stage.addEventListener('mousedown', (e) => {
         if (e.button !== 0 || !currentStatus.running) return;
         if ((Number.parseFloat(zoomSlider.value) || 1) <= 1.01) return;
-        if (e.target.closest('button, input, select, .preview-bottom-dock, .preview-top-actions')) return;
+        if (e.target.closest('button, input, select, .preview-bottom-dock, .preview-top-actions, .preview-top-left-bar')) return;
         dragging = true;
         startX = e.clientX;
         startY = e.clientY;
@@ -5086,10 +5630,36 @@
     }
 
     // Local Video Recording (MediaRecorder -> Videos/PopDroidCam)
+    const REC_SETTINGS_KEY = 'popdroidcam_rec_settings_v1';
     let activeRecorder = null;
     let recordedChunks = [];
     let recordingTimer = null;
     let recordingStartMs = 0;
+    let recRafId = null;
+
+    function getRecordingSettings() {
+      const format = document.getElementById('recFormatSelect')?.value || 'mp4';
+      const resolution = document.getElementById('recResolutionSelect')?.value || 'source';
+      const bitrate = Number.parseInt(document.getElementById('recBitrateSelect')?.value || '8000000', 10) || 8000000;
+      return { format, resolution, bitrate };
+    }
+
+    function saveRecordingSettings() {
+      try {
+        localStorage.setItem(REC_SETTINGS_KEY, JSON.stringify(getRecordingSettings()));
+      } catch {}
+    }
+
+    function loadRecordingSettings() {
+      try {
+        const raw = localStorage.getItem(REC_SETTINGS_KEY);
+        if (!raw) return;
+        const cfg = JSON.parse(raw);
+        if (cfg.format && document.getElementById('recFormatSelect')) document.getElementById('recFormatSelect').value = cfg.format;
+        if (cfg.resolution && document.getElementById('recResolutionSelect')) document.getElementById('recResolutionSelect').value = cfg.resolution;
+        if (cfg.bitrate && document.getElementById('recBitrateSelect')) document.getElementById('recBitrateSelect').value = String(cfg.bitrate);
+      } catch {}
+    }
 
     function updateRecordBtnUI(recording) {
       const btn = document.getElementById('recordBtn');
@@ -5116,8 +5686,34 @@
       }
       const canvas = document.getElementById('previewCanvas');
       const video = document.getElementById('previewVideo');
+      const recCfg = getRecordingSettings();
+      const hasFxCanvas = Boolean(canvas && !canvas.classList.contains('hidden') && canvas.width > 0);
+      const srcEl = hasFxCanvas ? canvas : (video && video.videoWidth > 0 ? video : null);
+      const srcW = hasFxCanvas ? canvas.width : (video?.videoWidth || 0);
+      const srcH = hasFxCanvas ? canvas.height : (video?.videoHeight || 0);
+
       let stream = null;
-      if (canvas && !canvas.classList.contains('hidden') && canvas.width > 0) {
+      if (recCfg.resolution !== 'source' && srcEl && srcW > 0 && srcH > 0) {
+        const targetH = Number.parseInt(recCfg.resolution, 10) || srcH;
+        const scale = targetH / srcH;
+        const outW = Math.max(2, Math.round((srcW * scale) / 2) * 2);
+        const outH = Math.max(2, Math.round(targetH / 2) * 2);
+        const recCanvas = document.createElement('canvas');
+        recCanvas.width = outW;
+        recCanvas.height = outH;
+        const recCtx = recCanvas.getContext('2d');
+        const drawFrame = () => {
+          if (recCtx && activeRecorder && activeRecorder.state === 'recording') {
+            recCtx.drawImage(srcEl, 0, 0, outW, outH);
+            recRafId = requestAnimationFrame(drawFrame);
+          }
+        };
+        if (recCtx) recCtx.drawImage(srcEl, 0, 0, outW, outH);
+        stream = recCanvas.captureStream(30);
+        setTimeout(() => {
+          if (activeRecorder && activeRecorder.state === 'recording') recRafId = requestAnimationFrame(drawFrame);
+        }, 0);
+      } else if (hasFxCanvas) {
         stream = canvas.captureStream(30);
       } else if (previewStream) {
         stream = previewStream;
@@ -5133,11 +5729,15 @@
         const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
           ? 'video/webm;codecs=vp9'
           : 'video/webm';
-        activeRecorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 6000000 });
+        activeRecorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: recCfg.bitrate });
         activeRecorder.ondataavailable = (ev) => {
           if (ev.data && ev.data.size > 0) recordedChunks.push(ev.data);
         };
         activeRecorder.onstop = async () => {
+          if (recRafId) {
+            cancelAnimationFrame(recRafId);
+            recRafId = null;
+          }
           if (recordingTimer) {
             clearInterval(recordingTimer);
             recordingTimer = null;
@@ -5146,7 +5746,10 @@
           const blob = new Blob(recordedChunks, { type: 'video/webm' });
           recordedChunks = [];
           const buf = new Uint8Array(await blob.arrayBuffer());
-          const res = await api.saveRecording(buf, 'webm');
+          if (recCfg.format !== 'webm') {
+            showMessage('cameraMessage', `Saving ${recCfg.format.toUpperCase()} recording...`);
+          }
+          const res = await api.saveRecording(buf, recCfg.format, { bitrate: recCfg.bitrate });
           if (res?.success) {
             showMessage('cameraMessage', `Recording saved: ${res.fileName || res.path}`);
           } else {
@@ -5415,9 +6018,16 @@
       const railSub = document.getElementById('railStatusSub');
       const railDot = document.getElementById('railStatusDot');
       if (railSub && railDot) {
-        if (currentStatus.running) {
+        const consumers = Array.isArray(currentStatus?.consumers) ? currentStatus.consumers : [];
+        if (currentStatus.running && consumers.length > 0) {
+          railSub.textContent = `In use by ${consumers.join(', ')}`;
+          railDot.style.background = '#22D3C5';
+        } else if (currentStatus.running) {
           railSub.textContent = 'Streaming · Live';
           railDot.style.background = '#34d399';
+        } else if (consumers.length > 0) {
+          railSub.textContent = `In use by ${consumers.join(', ')}`;
+          railDot.style.background = '#f59e0b';
         } else {
           railSub.textContent = 'Ready to use';
           railDot.style.background = '#10b981';
@@ -5451,7 +6061,679 @@
       applyTheme(next);
     }
 
+    // First-Time Animated Setup Guide Controller
+    const ONBOARDING_DONE_KEY = 'popdroidcam_onboarding_done_v1';
+    let guideStepIdx = 0;
+    let guideConnMode = 'usb';
+    let guideTapTimer = null;
+
+    function openSetupGuide(startStep = 0) {
+      const modal = document.getElementById('setupGuideModal');
+      const chk = document.getElementById('guideDontShowCheck');
+      if (!modal) return;
+      if (chk) chk.checked = localStorage.getItem(ONBOARDING_DONE_KEY) === '1';
+      modal.classList.remove('hidden');
+      setGuideStep(startStep);
+    }
+
+    function closeSetupGuide(markDone = false) {
+      const modal = document.getElementById('setupGuideModal');
+      const chk = document.getElementById('guideDontShowCheck');
+      if (guideTapTimer) {
+        clearInterval(guideTapTimer);
+        guideTapTimer = null;
+      }
+      if (markDone || chk?.checked) {
+        localStorage.setItem(ONBOARDING_DONE_KEY, '1');
+      } else if (chk && !chk.checked) {
+        localStorage.removeItem(ONBOARDING_DONE_KEY);
+      }
+      if (modal) modal.classList.add('hidden');
+    }
+
+    function setGuideConnMode(mode) {
+      guideConnMode = mode === 'wifi' ? 'wifi' : 'usb';
+      renderGuideStep();
+    }
+
+    async function checkGuideDeviceFromWizard() {
+      await refreshDevices();
+      renderGuideStep();
+    }
+
+    function openConnectFromGuide(mode) {
+      closeSetupGuide(true);
+      switchTopNav('devices');
+      if (mode === 'qr' && typeof switchPairMode === 'function') {
+        switchPairMode('qr');
+      }
+    }
+
+    function prevGuideStep() {
+      if (guideStepIdx > 0) setGuideStep(guideStepIdx - 1);
+    }
+
+    function nextGuideStep() {
+      if (guideStepIdx < 4) {
+        setGuideStep(guideStepIdx + 1);
+      } else {
+        closeSetupGuide(true);
+      }
+    }
+
+    function setGuideStep(idx) {
+      guideStepIdx = Math.max(0, Math.min(4, idx));
+      if (guideTapTimer) {
+        clearInterval(guideTapTimer);
+        guideTapTimer = null;
+      }
+      document.querySelectorAll('#guideStepper .guide-step-pill').forEach((el, i) => {
+        el.classList.toggle('active', i === guideStepIdx);
+        el.classList.toggle('done', i < guideStepIdx);
+      });
+      const backBtn = document.getElementById('guideBackBtn');
+      const nextBtn = document.getElementById('guideNextBtn');
+      if (backBtn) backBtn.disabled = guideStepIdx === 0;
+      if (nextBtn) nextBtn.textContent = guideStepIdx === 4 ? 'Finish Setup' : 'Next';
+      renderGuideStep();
+    }
+
+    function renderGuideStep() {
+      const stage = document.getElementById('guideAnimStage');
+      const content = document.getElementById('guideContent');
+      if (!stage || !content) return;
+
+      if (guideStepIdx === 0) {
+        stage.innerHTML = `
+          <svg viewBox="0 0 260 220" width="250" height="210" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--text)">
+            <rect x="20" y="44" width="68" height="128" rx="12" fill="var(--bg-card)" stroke="var(--accent)" stroke-width="2.2"/>
+            <line x1="46" y1="54" x2="62" y2="54" stroke="var(--border)" stroke-width="3"/>
+            <circle cx="54" cy="96" r="14" stroke="var(--accent-cyan)" stroke-width="2"/>
+            <circle cx="54" cy="96" r="5" fill="var(--accent-cyan)" stroke="none"/>
+            <path d="M96 108 H152" stroke="var(--accent)" stroke-width="2.5" class="guide-stream-dash"/>
+            <polygon points="150,102 160,108 150,114" fill="var(--accent)" stroke="none"/>
+            <rect x="166" y="54" width="76" height="92" rx="10" fill="var(--bg-card)" stroke="var(--border)" stroke-width="2.2"/>
+            <rect x="174" y="64" x="60" height="62" rx="4" fill="var(--accent-dim)" stroke="none"/>
+            <line x1="190" y1="162" x2="218" y2="162" stroke="var(--border)" stroke-width="3"/>
+            <line x1="204" y1="146" x2="204" y2="162" stroke="var(--border)" stroke-width="3"/>
+          </svg>
+        `;
+        content.innerHTML = `
+          <div class="guide-step-title">Use Your Phone as a Pro Webcam</div>
+          <div class="guide-step-desc">
+            PopDroidCam turns your Android phone into a high-definition virtual webcam over <strong>USB</strong> or <strong>Wi-Fi</strong>. No Android app installation is required.
+          </div>
+          <ul class="guide-list">
+            <li><span class="guide-num">1</span><span>Enable <strong>Developer options</strong> on your Android phone (takes 10 seconds).</span></li>
+            <li><span class="guide-num">2</span><span>Turn on <strong>USB Debugging</strong> (or <strong>Wireless Debugging</strong> for Wi-Fi).</span></li>
+            <li><span class="guide-num">3</span><span>Connect to your computer and click <strong>Start Camera</strong>.</span></li>
+          </ul>
+          <div class="guide-tip-box">
+            <strong>Tip:</strong> Wired USB is fastest for first-time setup. You can switch to Wi-Fi anytime later.
+          </div>
+        `;
+        return;
+      }
+
+      if (guideStepIdx === 1) {
+        stage.innerHTML = `
+          <div class="guide-phone">
+            <div class="guide-phone-notch"></div>
+            <div class="guide-phone-screen">
+              <div class="guide-phone-hdr">Settings &gt; About phone</div>
+              <div class="guide-phone-row"><span>Device name</span><span style="color:var(--text-muted)">Android</span></div>
+              <div class="guide-phone-row"><span>Android version</span><span style="color:var(--text-muted)">14</span></div>
+              <div class="guide-phone-row highlight">
+                <span>Build number</span>
+                <span id="guideTapCounter" style="color:var(--accent);font-weight:700">Tap 1/7</span>
+                <div class="guide-tap-ring"></div>
+            </div>
+              <div class="guide-phone-toast" id="guideDevToast" style="opacity:0.35">Tap Build number 7 times</div>
+          </div>
+          </div>
+        `;
+        let tapCount = 1;
+        guideTapTimer = setInterval(() => {
+          tapCount = tapCount >= 7 ? 1 : tapCount + 1;
+          const cntEl = document.getElementById('guideTapCounter');
+          const toastEl = document.getElementById('guideDevToast');
+          if (cntEl) cntEl.textContent = `Tap ${tapCount}/7`;
+          if (toastEl) {
+            if (tapCount === 7) {
+              toastEl.textContent = 'You are now a developer!';
+              toastEl.style.opacity = '1';
+              toastEl.style.background = 'var(--success)';
+            } else {
+              toastEl.textContent = `${7 - tapCount} steps away...`;
+              toastEl.style.opacity = '0.75';
+              toastEl.style.background = 'var(--accent)';
+            }
+          }
+        }, 650);
+
+        content.innerHTML = `
+          <div class="guide-step-title">Enable Developer Options</div>
+          <div class="guide-step-desc">Android hides debugging tools by default. Unlock them once on your phone:</div>
+          <ul class="guide-list">
+            <li><span class="guide-num">1</span><span>Open <strong>Settings</strong> on your phone and scroll to <strong>About phone</strong>.</span></li>
+            <li><span class="guide-num">2</span><span>Find <strong>Build number</strong> (on Samsung: <em>Software information &rarr; Build number</em>).</span></li>
+            <li><span class="guide-num">3</span><span>Tap <strong>Build number 7 times</strong> in a row and enter your PIN if asked.</span></li>
+          </ul>
+          <div class="guide-tip-box">
+            <strong>Xiaomi / Redmi / POCO:</strong> Tap <strong>OS version / MIUI version</strong> 7 times inside <em>About phone</em>.
+          </div>
+        `;
+        return;
+      }
+
+      if (guideStepIdx === 2) {
+        stage.innerHTML = `
+          <div class="guide-phone">
+            <div class="guide-phone-notch"></div>
+            <div class="guide-phone-screen">
+              <div class="guide-phone-hdr">Developer options</div>
+              <div class="guide-phone-row"><span>Stay awake</span><span style="color:var(--text-muted)">Off</span></div>
+              <div class="guide-phone-row highlight">
+                <span>USB debugging</span>
+                <div class="guide-switch"><div class="guide-switch-knob"></div></div>
+            </div>
+              <div style="margin-top:8px;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--bg-primary);font-size:9.5px;">
+                <div style="font-weight:700;margin-bottom:4px;">Allow USB debugging?</div>
+                <div style="color:var(--text-dim);margin-bottom:6px;">Always allow from this computer</div>
+                <div style="display:flex;justify-content:flex-end;gap:6px;">
+                  <span style="color:var(--text-muted)">Cancel</span>
+                  <span style="color:var(--accent);font-weight:700">Allow</span>
+              </div>
+            </div>
+          </div>
+          </div>
+        `;
+        content.innerHTML = `
+          <div class="guide-step-title">Turn On USB Debugging (ADB)</div>
+          <div class="guide-step-desc">Now enable ADB so PopDroidCam can access your phone's camera sensor securely:</div>
+          <ul class="guide-list">
+            <li><span class="guide-num">1</span><span>Open <strong>Settings &rarr; System &rarr; Developer options</strong> (or <em>Additional settings &rarr; Developer options</em>).</span></li>
+            <li><span class="guide-num">2</span><span>Switch <strong>USB debugging</strong> to <strong>ON</strong> and confirm OK.</span></li>
+            <li><span class="guide-num">3</span><span>When a popup asks <strong>Allow USB debugging?</strong>, check <em>Always allow</em> and tap <strong>Allow</strong>.</span></li>
+          </ul>
+          <div class="guide-tip-box">
+            <strong>Using Wi-Fi?</strong> In the same menu, also turn on <strong>Wireless debugging</strong>.
+          </div>
+        `;
+        return;
+      }
+
+      if (guideStepIdx === 3) {
+        const authorized = (latestDevices || []).filter(d => d.state === 'device');
+        const isConnected = authorized.length > 0;
+        const devLabel = isConnected
+          ? `${authorized[0].model || authorized[0].serial} (${authorized[0].type})`
+          : 'Waiting for phone...';
+
+        if (guideConnMode === 'usb') {
+          stage.innerHTML = `
+            <div style="display:flex;flex-direction:column;align-items:center;gap:14px;">
+              <svg viewBox="0 0 180 180" width="170" height="170" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--text)">
+                <rect x="46" y="16" width="88" height="114" rx="14" fill="var(--bg-card)" stroke="${isConnected ? 'var(--success)' : 'var(--accent)'}" stroke-width="2.4"/>
+                <rect x="58" y="30" width="64" height="82" rx="4" fill="var(--bg-primary)" stroke="none"/>
+                <circle cx="90" cy="70" r="14" stroke="${isConnected ? 'var(--success)' : 'var(--accent)'}" stroke-width="2"/>
+                <g class="guide-usb-cable">
+                  <rect x="81" y="132" width="18" height="18" rx="3" fill="var(--accent)" stroke="none"/>
+                  <line x1="90" y1="150" x2="90" y2="174" stroke="var(--accent)" stroke-width="4"/>
+                </g>
+              </svg>
+              <div class="connection-badge ${isConnected ? 'usb' : 'warning'}">${svgIco(isConnected ? 'i-check' : 'i-usb')} ${devLabel}</div>
+          </div>
+          `;
+          content.innerHTML = `
+            <div class="guide-step-title">Connect Your Phone</div>
+            <div class="guide-mode-tabs">
+              <button type="button" class="guide-mode-tab active" onclick="setGuideConnMode('usb')">${svgIco('i-usb')} Wired USB</button>
+              <button type="button" class="guide-mode-tab" onclick="setGuideConnMode('wifi')">${svgIco('i-wifi')} Wireless Wi-Fi</button>
+          </div>
+            <ul class="guide-list">
+              <li><span class="guide-num">1</span><span>Plug your phone into your PC using a <strong>data-capable USB cable</strong>.</span></li>
+              <li><span class="guide-num">2</span><span>Unlock your phone and tap <strong>Allow</strong> on the USB debugging prompt.</span></li>
+              <li><span class="guide-num">3</span><span>Click <strong>Check USB Now</strong> below to verify detection.</span></li>
+            </ul>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-primary" onclick="checkGuideDeviceFromWizard()">${svgIco('i-refresh')} Check USB Now</button>
+          </div>
+          `;
+        } else {
+          stage.innerHTML = `
+            <div class="guide-phone">
+              <div class="guide-phone-notch"></div>
+              <div class="guide-phone-screen">
+                <div class="guide-phone-hdr">Wireless debugging</div>
+                <div class="guide-phone-row highlight">
+                  <span>Use wireless debugging</span>
+                  <div class="guide-switch"><div class="guide-switch-knob"></div></div>
+              </div>
+                <div class="guide-phone-row"><span>Pair with QR code</span><svg class="ico ico-sm" style="color:var(--accent)"><use href="#i-qr"/></svg></div>
+                <div class="guide-phone-row"><span>Pair with pairing code</span><svg class="ico ico-sm"><use href="#i-hash"/></svg></div>
+                <div class="guide-phone-toast">${isConnected ? devLabel : 'Same Wi-Fi required'}</div>
+            </div>
+          </div>
+          `;
+          content.innerHTML = `
+            <div class="guide-step-title">Connect Over Wi-Fi</div>
+            <div class="guide-mode-tabs">
+              <button type="button" class="guide-mode-tab" onclick="setGuideConnMode('usb')">${svgIco('i-usb')} Wired USB</button>
+              <button type="button" class="guide-mode-tab active" onclick="setGuideConnMode('wifi')">${svgIco('i-wifi')} Wireless Wi-Fi</button>
+          </div>
+            <ul class="guide-list">
+              <li><span class="guide-num">1</span><span>Ensure both your <strong>PC and phone are on the same Wi-Fi</strong> network.</span></li>
+              <li><span class="guide-num">2</span><span>On your phone, open <strong>Developer options &rarr; Wireless debugging</strong> and turn it ON.</span></li>
+              <li><span class="guide-num">3</span><span>Tap <strong>Pair device with QR code</strong> (or pairing code) and use the Connect tab.</span></li>
+            </ul>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-primary" onclick="openConnectFromGuide('qr')">${svgIco('i-qr')} Open QR Pairing</button>
+              <button type="button" class="btn btn-ghost" onclick="openConnectFromGuide('code')">${svgIco('i-hash')} Use Pairing Code</button>
+          </div>
+          `;
+        }
+        return;
+      }
+
+      // Step 5: Ready to stream
+      stage.innerHTML = `
+        <svg viewBox="0 0 240 200" width="230" height="190" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--text)">
+          <rect x="20" y="24" width="200" height="128" rx="14" fill="var(--bg-card)" stroke="var(--accent)" stroke-width="2.2"/>
+          <circle cx="120" cy="82" r="24" fill="var(--accent-dim)" stroke="var(--accent)" stroke-width="2"/>
+          <polygon points="113,72 133,82 113,92" fill="var(--accent)" stroke="none"/>
+          <rect x="52" y="122" width="136" height="14" rx="7" fill="var(--bg-tertiary)" stroke="var(--border)"/>
+          <circle cx="72" cy="129" r="3" fill="var(--success)" stroke="none"/>
+          <line x1="84" y1="129" x2="170" y2="129" stroke="var(--text-muted)" stroke-width="2"/>
+          <rect x="70" y="164" width="100" height="18" rx="9" fill="var(--success)" stroke="none"/>
+          <text x="120" y="176" text-anchor="middle" fill="#FFFFFF" font-size="10" font-weight="700" stroke="none">READY TO STREAM</text>
+        </svg>
+      `;
+      content.innerHTML = `
+        <div class="guide-step-title">You Are All Set!</div>
+        <div class="guide-step-desc">
+          Once your phone is connected, you can control your lens, color looks, portrait bokeh, and framing right from PopDroidCam Studio.
+        </div>
+        <ul class="guide-list">
+          <li><span class="guide-num">1</span><span>Pick your <strong>Lens</strong> (Main, Ultra-Wide, or Front) and <strong>Resolution</strong>.</span></li>
+          <li><span class="guide-num">2</span><span>Click <strong>Start Camera</strong> to begin streaming to your virtual webcam.</span></li>
+          <li><span class="guide-num">3</span><span>Select <strong>PopDroidCam</strong> (or <strong>OBS Virtual Camera</strong> on Windows) in Zoom, Meet, or OBS.</span></li>
+        </ul>
+        <div class="guide-tip-box">
+          You can reopen this guide anytime from the <strong>?</strong> button in the top bar or inside the <strong>Controls</strong> tab.
+        </div>
+      `;
+    }
+
+    // ===== Camo Studio Enhancements (Lens Pills, Custom Scenes, Mini Mode, Aspect Ratio, Eco, Auto-Start, Histogram) =====
+    let currentAspectRatio = '16:9';
+    const CUSTOM_SCENES_KEY = 'popdroidcam_custom_scenes_v1';
+    const AUTO_START_KEY = 'popdroidcam_auto_start_v1';
+    let autoStartTriggeredForSerial = '';
+    let miniModeActive = false;
+    let ecoModeActive = false;
+    let ecoPrevState = null;
+
+    function setAspectRatio(ar, triggerUpdate = true) {
+      currentAspectRatio = ar || '16:9';
+      document.querySelectorAll('#aspectRatioRow [data-ar]').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.ar === currentAspectRatio);
+      });
+      if (triggerUpdate && typeof scheduleLiveEffects === 'function') scheduleLiveEffects();
+    }
+
+    function renderStageLensPills() {
+      const container = document.getElementById('stageLensPills');
+      const camSel = document.getElementById('cameraSelect');
+      if (!container || !camSel) return;
+      const ids = Object.keys(cameras || {});
+      if (!ids.length) {
+        container.innerHTML = '';
+        container.classList.add('hidden');
+        return;
+      }
+
+      const backIds = ids.filter(id => cameras[id]?.facing === 'back');
+      const frontIds = ids.filter(id => cameras[id]?.facing === 'front');
+
+      const isUltrawide = (c) => {
+        const lbl = (c?.label || '').toLowerCase();
+        return lbl.includes('ultrawide') || (typeof c?.eq35Mm === 'number' && c.eq35Mm <= 20);
+      };
+      const isSpecialBack = (c) => {
+        const lbl = (c?.label || '').toLowerCase();
+        return isUltrawide(c) || lbl.includes('telephoto') || lbl.includes('macro') || lbl.includes('aux');
+      };
+
+      const mainBackId = backIds.find(id => (cameras[id]?.label || '').toLowerCase().startsWith('main'))
+        || backIds.find(id => !isSpecialBack(cameras[id]))
+        || backIds[0];
+      const ultrawideId = backIds.find(id => id !== mainBackId && isUltrawide(cameras[id]));
+      const mainFrontId = frontIds.find(id => {
+        const lbl = (cameras[id]?.label || '').toLowerCase();
+        return !lbl.includes('aux') && !lbl.includes('macro');
+      }) || frontIds[0];
+
+      const pills = [];
+      if (mainBackId) pills.push({ id: mainBackId, label: 'Main Back' });
+      if (ultrawideId) pills.push({ id: ultrawideId, label: 'Ultrawide' });
+      if (mainFrontId) pills.push({ id: mainFrontId, label: 'Main Front' });
+
+      if (!pills.length) {
+        container.innerHTML = '';
+        container.classList.add('hidden');
+        return;
+      }
+
+      container.classList.remove('hidden');
+      const activeId = camSel.value;
+      container.innerHTML = '';
+      pills.forEach(({ id, label }) => {
+        const c = cameras[id];
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'lens-pill-btn' + (id === activeId ? ' active' : '');
+        btn.textContent = label;
+        btn.title = `Switch to ${label} (${c?.label || c?.facing || id}, ID ${id})`;
+        btn.onclick = () => {
+          if (camSel.value === id) return;
+          camSel.value = id;
+          updateCameraOpts();
+          savePresets();
+          renderStageLensPills();
+          scheduleLiveSwitch();
+        };
+        container.appendChild(btn);
+      });
+    }
+
+    function loadCustomScenes() {
+      try {
+        const raw = localStorage.getItem(CUSTOM_SCENES_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveCustomScenesList(list) {
+      try {
+        localStorage.setItem(CUSTOM_SCENES_KEY, JSON.stringify(list));
+      } catch {}
+    }
+
+    function openNewScenePrompt() {
+      const row = document.getElementById('newSceneInputRow');
+      const inp = document.getElementById('newSceneNameInput');
+      if (!row || !inp) return;
+      row.classList.remove('hidden');
+      inp.value = '';
+      inp.focus();
+    }
+
+    function cancelNewScenePrompt() {
+      document.getElementById('newSceneInputRow')?.classList.add('hidden');
+    }
+
+    function confirmSaveCustomScene() {
+      const inp = document.getElementById('newSceneNameInput');
+      const name = (inp?.value || '').trim();
+      if (!name) return;
+      const sliderIds = [
+        'zoomSlider', 'rotationSlider', 'panXSlider', 'panYSlider',
+        'brightnessSlider', 'contrastSlider', 'saturationSlider', 'toneBoostSlider',
+        'temperatureSlider', 'tintSlider', 'gammaSlider', 'sharpnessSlider',
+        'lutStrengthSlider', 'bokehSlider', 'spotlightSlider',
+      ];
+      const sliders = {};
+      sliderIds.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) sliders[id] = el.value;
+      });
+      const scene = {
+        name,
+        aspectRatio: currentAspectRatio,
+        mirror: mirrorState,
+        lut: document.getElementById('lutSelect')?.value || 'none',
+        overlayMode: document.getElementById('overlayModeSelect')?.value || 'none',
+        overlayText: document.getElementById('overlayTextInput')?.value || '',
+        sliders,
+      };
+      const list = loadCustomScenes().filter(s => s && s.name !== name);
+      list.push(scene);
+      saveCustomScenesList(list);
+      cancelNewScenePrompt();
+      renderCustomScenes();
+    }
+
+    function applyCustomScene(index) {
+      const list = loadCustomScenes();
+      const scene = list[index];
+      if (!scene) return;
+      if (scene.sliders) {
+        Object.entries(scene.sliders).forEach(([id, val]) => {
+          const el = document.getElementById(id);
+          if (el) el.value = String(val);
+        });
+      }
+      if (typeof scene.mirror === 'boolean') mirrorState = scene.mirror;
+      if (document.getElementById('lutSelect') && scene.lut) document.getElementById('lutSelect').value = scene.lut;
+      if (document.getElementById('overlayModeSelect') && scene.overlayMode) document.getElementById('overlayModeSelect').value = scene.overlayMode;
+      if (document.getElementById('overlayTextInput') && typeof scene.overlayText === 'string') document.getElementById('overlayTextInput').value = scene.overlayText;
+      setAspectRatio(scene.aspectRatio || '16:9', false);
+      if (typeof updateZoomLabel === 'function') updateZoomLabel();
+      if (typeof updateRotationLabel === 'function') updateRotationLabel();
+      if (typeof updateMirrorButton === 'function') updateMirrorButton();
+      if (typeof updateImageLabels === 'function') updateImageLabels();
+      if (typeof updateAllSliderTracks === 'function') updateAllSliderTracks();
+      if (typeof scheduleLiveEffects === 'function') scheduleLiveEffects();
+      document.querySelectorAll('#studioSceneList .scene-card').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('#customSceneList .scene-card').forEach((b, idx) => {
+        b.classList.toggle('active', idx === index);
+      });
+    }
+
+    function deleteCustomScene(index, ev) {
+      if (ev) ev.stopPropagation();
+      const list = loadCustomScenes();
+      list.splice(index, 1);
+      saveCustomScenesList(list);
+      renderCustomScenes();
+    }
+
+    function renderCustomScenes() {
+      const container = document.getElementById('customSceneList');
+      if (!container) return;
+      const list = loadCustomScenes();
+      container.innerHTML = '';
+      list.forEach((scene, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'scene-card';
+        btn.style.position = 'relative';
+        btn.onclick = () => applyCustomScene(idx);
+
+        const thumb = document.createElement('div');
+        thumb.className = 'scene-thumb';
+        thumb.innerHTML = svgIco('i-layers', 'ico');
+
+        const meta = document.createElement('div');
+        meta.className = 'scene-meta';
+        const nameEl = document.createElement('div');
+        nameEl.className = 'scene-name';
+        nameEl.textContent = scene.name;
+        const subEl = document.createElement('div');
+        subEl.className = 'scene-sub';
+        const zoomVal = scene.sliders?.zoomSlider ? `${Number(scene.sliders.zoomSlider).toFixed(1)}x` : '1.0x';
+        subEl.textContent = `${zoomVal} · ${scene.aspectRatio || '16:9'}`;
+        meta.appendChild(nameEl);
+        meta.appendChild(subEl);
+
+        const del = document.createElement('span');
+        del.className = 'scene-del-btn';
+        del.textContent = '×';
+        del.title = 'Delete custom scene';
+        del.onclick = (e) => deleteCustomScene(idx, e);
+
+        btn.appendChild(thumb);
+        btn.appendChild(meta);
+        btn.appendChild(del);
+        container.appendChild(btn);
+      });
+    }
+
+    function initSliderDoubleClickReset() {
+      const defaults = {
+        zoomSlider: '1',
+        rotationSlider: '0',
+        panXSlider: '0',
+        panYSlider: '0',
+        brightnessSlider: '0',
+        contrastSlider: '1',
+        saturationSlider: '1',
+        toneBoostSlider: '0',
+        temperatureSlider: '0',
+        tintSlider: '0',
+        gammaSlider: '1',
+        sharpnessSlider: '0',
+        lutStrengthSlider: '100',
+        bokehSlider: '0',
+        spotlightSlider: '0',
+      };
+      Object.entries(defaults).forEach(([id, defVal]) => {
+        const slider = document.getElementById(id);
+        if (!slider) return;
+        const resetOne = () => {
+          slider.value = defVal;
+          if (typeof updateAllSliderTracks === 'function') updateAllSliderTracks();
+          if (typeof scheduleLiveEffects === 'function') scheduleLiveEffects();
+        };
+        slider.title = 'Double-click to reset to default';
+        slider.addEventListener('dblclick', resetOne);
+        const label = slider.closest('.field')?.querySelector('.field-label');
+        if (label) {
+          label.title = 'Double-click to reset to default';
+          label.addEventListener('dblclick', resetOne);
+        }
+      });
+    }
+
+    async function toggleMiniMode() {
+      miniModeActive = !miniModeActive;
+      document.querySelector('.app')?.classList.toggle('mini-mode', miniModeActive);
+      document.getElementById('miniModeBtn')?.classList.toggle('active', miniModeActive);
+      if (api.setMiniMode) {
+        await api.setMiniMode(miniModeActive);
+      }
+    }
+
+    function saveAutoStartPref() {
+      const chk = document.getElementById('autoStartConnectCheck');
+      try {
+        localStorage.setItem(AUTO_START_KEY, chk?.checked ? '1' : '0');
+      } catch {}
+    }
+
+    function toggleEcoMode() {
+      const fpsSel = document.getElementById('fpsSelect');
+      const qualSel = document.getElementById('qualitySelect');
+      const ecoBtn = document.getElementById('ecoModeBtn');
+      ecoModeActive = !ecoModeActive;
+      if (ecoModeActive) {
+        ecoPrevState = {
+          fps: fpsSel?.value || '30',
+          quality: qualSel?.value || 'high',
+          turnScreenOff: turnScreenOffState,
+        };
+        if (fpsSel && Array.from(fpsSel.options).some(o => o.value === '30')) fpsSel.value = '30';
+        if (qualSel) qualSel.value = 'medium';
+        if (!turnScreenOffState) toggleScreenOff();
+        ecoBtn?.classList.add('active');
+        showMessage('cameraMessage', 'Eco Mode enabled (30fps · 8 Mbps · Screen Off).', false);
+      } else {
+        if (ecoPrevState) {
+          if (fpsSel && Array.from(fpsSel.options).some(o => o.value === ecoPrevState.fps)) fpsSel.value = ecoPrevState.fps;
+          if (qualSel) qualSel.value = ecoPrevState.quality;
+          if (turnScreenOffState !== ecoPrevState.turnScreenOff) toggleScreenOff();
+          ecoPrevState = null;
+        }
+        ecoBtn?.classList.remove('active');
+      }
+      syncBottomBarSpecs();
+      savePresets();
+      scheduleLiveSwitch();
+    }
+
+    const histSampleCanvas = document.createElement('canvas');
+    histSampleCanvas.width = 64;
+    histSampleCanvas.height = 36;
+    const histSampleCtx = histSampleCanvas.getContext('2d', { willReadFrequently: true });
+
+    function updateLumaHistogram() {
+      const panel = document.getElementById('controls-panel');
+      const outCanvas = document.getElementById('lumaHistogramCanvas');
+      const badge = document.getElementById('histogramClipBadge');
+      if (!panel || !panel.classList.contains('active') || !outCanvas || !histSampleCtx) return;
+
+      const ctx = outCanvas.getContext('2d');
+      if (!ctx) return;
+      const w = outCanvas.width;
+      const h = outCanvas.height;
+
+      const fxCanvas = document.getElementById('previewCanvas');
+      const vid = document.getElementById('previewVideo');
+      let src = null;
+      if (fxCanvas && !fxCanvas.classList.contains('hidden') && fxCanvas.width > 0) src = fxCanvas;
+      else if (vid && vid.videoWidth > 0) src = vid;
+
+      ctx.clearRect(0, 0, w, h);
+      if (!src || !previewEnabled) {
+        if (badge) badge.textContent = 'No Signal';
+        return;
+      }
+
+      try {
+        histSampleCtx.drawImage(src, 0, 0, 64, 36);
+        const data = histSampleCtx.getImageData(0, 0, 64, 36).data;
+        const bins = new Uint32Array(64);
+        let shadowsClipped = 0;
+        let highsClipped = 0;
+        const total = 64 * 36;
+        for (let i = 0; i < data.length; i += 4) {
+          const luma = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+          const bin = Math.min(63, Math.max(0, Math.floor(luma / 4)));
+          bins[bin]++;
+          if (luma < 8) shadowsClipped++;
+          if (luma > 247) highsClipped++;
+        }
+        let maxBin = 1;
+        for (let b = 0; b < 64; b++) if (bins[b] > maxBin) maxBin = bins[b];
+
+        const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#7657F6';
+        ctx.fillStyle = accent;
+        const barW = w / 64;
+        for (let b = 0; b < 64; b++) {
+          const barH = Math.round((bins[b] / maxBin) * (h - 4));
+          ctx.fillRect(b * barW, h - barH, Math.max(1, barW - 0.5), barH);
+        }
+
+        if (badge) {
+          if (highsClipped > total * 0.08) badge.textContent = 'Highlights Clipped';
+          else if (shadowsClipped > total * 0.15) badge.textContent = 'Shadows Crushed';
+          else badge.textContent = 'Balanced';
+        }
+      } catch {}
+    }
+
+    setInterval(updateLumaHistogram, 300);
+
     applyTheme(localStorage.getItem(THEME_STORAGE_KEY) || 'dark');
+    loadRecordingSettings();
+    renderCustomScenes();
+    initSliderDoubleClickReset();
+    const autoStartChk = document.getElementById('autoStartConnectCheck');
+    if (autoStartChk) autoStartChk.checked = localStorage.getItem(AUTO_START_KEY) === '1';
 
     syncBottomBarSpecs();
     renderStudioProfileOptions();
@@ -5464,6 +6746,10 @@
     updateImageLabels();
     initialize();
     setInterval(refreshStatus, 2000);
+
+    if (localStorage.getItem(ONBOARDING_DONE_KEY) !== '1') {
+      setTimeout(() => openSetupGuide(0), 350);
+    }
   </script>
 </body>
 </html>

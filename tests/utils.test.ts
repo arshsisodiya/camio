@@ -619,4 +619,9 @@ test("validates Camo studio FX options (pan, WB, gamma, sharpness, LUT, privacy,
   assert.equal(isLiveEffectsOptions({ lut: "unknown_lut" }), false);
   assert.equal(isLiveEffectsOptions({ overlayMode: "invalid" }), false);
   assert.equal(isLiveEffectsOptions({ bokeh: 2.0 }), false);
+  assert.equal(isLiveEffectsOptions({ aspectRatio: "16:9" }), true);
+  assert.equal(isLiveEffectsOptions({ aspectRatio: "4:3" }), true);
+  assert.equal(isLiveEffectsOptions({ aspectRatio: "1:1" }), true);
+  assert.equal(isLiveEffectsOptions({ aspectRatio: "9:16" }), true);
+  assert.equal(isLiveEffectsOptions({ aspectRatio: "21:9" }), false);
 });
