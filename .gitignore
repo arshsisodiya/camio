@@ -98,4 +98,4 @@ out/
 .pnp.*
 
 release/*
-vendor/
+/vendor/

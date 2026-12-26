@@ -592,3 +592,31 @@ test("validates stayAwake and turnScreenOff stream options", () => {
     false,
   );
 });
+
+test("validates Camo studio FX options (pan, WB, gamma, sharpness, LUT, privacy, bokeh, spotlight, overlay)", () => {
+  assert.equal(
+    isLiveEffectsOptions({
+      panX: 0.5,
+      panY: -0.5,
+      temperature: 20,
+      tint: -15,
+      gamma: 1.2,
+      sharpness: 0.8,
+      lut: "teal_orange",
+      lutStrength: 0.75,
+      privacy: true,
+      bokeh: 0.6,
+      spotlight: 0.4,
+      faceX: 0.1,
+      faceY: -0.2,
+      overlayMode: "lower_third",
+      overlayText: "Alex Rivera - Host",
+    }),
+    true,
+  );
+  assert.equal(isLiveEffectsOptions({ panX: 1.5 }), false);
+  assert.equal(isLiveEffectsOptions({ temperature: 80 }), false);
+  assert.equal(isLiveEffectsOptions({ lut: "unknown_lut" }), false);
+  assert.equal(isLiveEffectsOptions({ overlayMode: "invalid" }), false);
+  assert.equal(isLiveEffectsOptions({ bokeh: 2.0 }), false);
+});

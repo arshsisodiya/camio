@@ -286,6 +286,27 @@ function setupIPC() {
     }
   });
 
+  ipcMain.handle("save-recording", (_event: Electron.IpcMainInvokeEvent, data: unknown, ext: unknown) => {
+    if (!(data instanceof Uint8Array) || data.byteLength === 0) {
+      return { success: false, error: "Invalid recording data" };
+    }
+    const safeExt = ext === "mp4" ? "mp4" : "webm";
+    try {
+      const videosDir = app.getPath("videos") || app.getPath("downloads");
+      const outDir = join(videosDir, "PopDroidCam");
+      mkdirSync(outDir, { recursive: true });
+      const now = new Date();
+      const pad = (n: number) => String(n).padStart(2, "0");
+      const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
+      const fileName = `PopDroidCam_${stamp}.${safeExt}`;
+      const filePath = join(outDir, fileName);
+      writeFileSync(filePath, Buffer.from(data));
+      return { success: true, path: filePath, fileName };
+    } catch (err) {
+      return { success: false, error: err instanceof Error ? err.message : "Failed to save recording" };
+    }
+  });
+
   ipcMain.handle("get-runtime-info", () => getRuntimeInfo());
 
   ipcMain.handle("start-stream", async (_event: Electron.IpcMainInvokeEvent, options: unknown) => {

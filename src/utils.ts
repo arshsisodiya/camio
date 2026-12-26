@@ -111,6 +111,9 @@ export interface RuntimeInfo {
   };
 }
 
+export type LutPreset = "none" | "teal_orange" | "filmic" | "cool_crisp" | "bw_noir" | "golden";
+export type OverlayMode = "none" | "lower_third" | "frame";
+
 export interface StartStreamOptions {
   cameraId: string;
   resolution: string;
@@ -122,10 +125,25 @@ export interface StartStreamOptions {
   quality?: VideoQuality;
   mirror?: Mirror;
   zoom?: string;
+  panX?: number;
+  panY?: number;
   brightness?: number;
   contrast?: number;
   saturation?: number;
   toneBoost?: number;
+  temperature?: number;
+  tint?: number;
+  gamma?: number;
+  sharpness?: number;
+  lut?: LutPreset;
+  lutStrength?: number;
+  privacy?: boolean;
+  bokeh?: number;
+  spotlight?: number;
+  faceX?: number;
+  faceY?: number;
+  overlayMode?: OverlayMode;
+  overlayText?: string;
   stayAwake?: boolean;
   turnScreenOff?: boolean;
 }
@@ -134,10 +152,25 @@ export interface LiveEffectsOptions {
   rotation?: Rotation;
   mirror?: Mirror;
   zoom?: string;
+  panX?: number;
+  panY?: number;
   brightness?: number;
   contrast?: number;
   saturation?: number;
   toneBoost?: number;
+  temperature?: number;
+  tint?: number;
+  gamma?: number;
+  sharpness?: number;
+  lut?: LutPreset;
+  lutStrength?: number;
+  privacy?: boolean;
+  bokeh?: number;
+  spotlight?: number;
+  faceX?: number;
+  faceY?: number;
+  overlayMode?: OverlayMode;
+  overlayText?: string;
 }
 
 export interface CameraHardwareCaps {
@@ -311,12 +344,35 @@ export function isStartStreamOptions(value: unknown): value is StartStreamOption
   if ("quality" in value && value.quality !== undefined && (typeof value.quality !== "string" || !qualities.has(value.quality))) return false;
   if ("mirror" in value && value.mirror !== undefined && (typeof value.mirror !== "string" || !mirrors.has(value.mirror))) return false;
   if ("zoom" in value && value.zoom !== undefined && (typeof value.zoom !== "string" || parseZoomFactor(value.zoom) === null)) return false;
+  if (!isValidExtendedFxFields(value)) return false;
+  if ("stayAwake" in value && value.stayAwake !== undefined && typeof value.stayAwake !== "boolean") return false;
+  if ("turnScreenOff" in value && value.turnScreenOff !== undefined && typeof value.turnScreenOff !== "boolean") return false;
+  return true;
+}
+
+const lutPresets = new Set<string>(["none", "teal_orange", "filmic", "cool_crisp", "bw_noir", "golden"]);
+const overlayModes = new Set<string>(["none", "lower_third", "frame"]);
+
+function isValidExtendedFxFields(value: Record<string, unknown>): boolean {
+  if ("panX" in value && value.panX !== undefined && !isFiniteInRange(value.panX, -1.0, 1.0)) return false;
+  if ("panY" in value && value.panY !== undefined && !isFiniteInRange(value.panY, -1.0, 1.0)) return false;
   if ("brightness" in value && value.brightness !== undefined && !isFiniteInRange(value.brightness, -80, 80)) return false;
   if ("contrast" in value && value.contrast !== undefined && !isFiniteInRange(value.contrast, 0.5, 2.0)) return false;
   if ("saturation" in value && value.saturation !== undefined && !isFiniteInRange(value.saturation, 0.0, 2.0)) return false;
   if ("toneBoost" in value && value.toneBoost !== undefined && !isFiniteInRange(value.toneBoost, 0.0, 1.0)) return false;
-  if ("stayAwake" in value && value.stayAwake !== undefined && typeof value.stayAwake !== "boolean") return false;
-  if ("turnScreenOff" in value && value.turnScreenOff !== undefined && typeof value.turnScreenOff !== "boolean") return false;
+  if ("temperature" in value && value.temperature !== undefined && !isFiniteInRange(value.temperature, -50, 50)) return false;
+  if ("tint" in value && value.tint !== undefined && !isFiniteInRange(value.tint, -50, 50)) return false;
+  if ("gamma" in value && value.gamma !== undefined && !isFiniteInRange(value.gamma, 0.5, 2.0)) return false;
+  if ("sharpness" in value && value.sharpness !== undefined && !isFiniteInRange(value.sharpness, 0.0, 2.0)) return false;
+  if ("lut" in value && value.lut !== undefined && (typeof value.lut !== "string" || !lutPresets.has(value.lut))) return false;
+  if ("lutStrength" in value && value.lutStrength !== undefined && !isFiniteInRange(value.lutStrength, 0.0, 1.0)) return false;
+  if ("privacy" in value && value.privacy !== undefined && typeof value.privacy !== "boolean") return false;
+  if ("bokeh" in value && value.bokeh !== undefined && !isFiniteInRange(value.bokeh, 0.0, 1.0)) return false;
+  if ("spotlight" in value && value.spotlight !== undefined && !isFiniteInRange(value.spotlight, 0.0, 1.0)) return false;
+  if ("faceX" in value && value.faceX !== undefined && !isFiniteInRange(value.faceX, -1.0, 1.0)) return false;
+  if ("faceY" in value && value.faceY !== undefined && !isFiniteInRange(value.faceY, -1.0, 1.0)) return false;
+  if ("overlayMode" in value && value.overlayMode !== undefined && (typeof value.overlayMode !== "string" || !overlayModes.has(value.overlayMode))) return false;
+  if ("overlayText" in value && value.overlayText !== undefined && (typeof value.overlayText !== "string" || value.overlayText.length > 60)) return false;
   return true;
 }
 
@@ -325,10 +381,7 @@ export function isLiveEffectsOptions(value: unknown): value is LiveEffectsOption
   if ("rotation" in value && value.rotation !== undefined && (typeof value.rotation !== "string" || !rotations.has(value.rotation))) return false;
   if ("mirror" in value && value.mirror !== undefined && (typeof value.mirror !== "string" || !mirrors.has(value.mirror))) return false;
   if ("zoom" in value && value.zoom !== undefined && (typeof value.zoom !== "string" || parseZoomFactor(value.zoom) === null)) return false;
-  if ("brightness" in value && value.brightness !== undefined && !isFiniteInRange(value.brightness, -80, 80)) return false;
-  if ("contrast" in value && value.contrast !== undefined && !isFiniteInRange(value.contrast, 0.5, 2.0)) return false;
-  if ("saturation" in value && value.saturation !== undefined && !isFiniteInRange(value.saturation, 0.0, 2.0)) return false;
-  if ("toneBoost" in value && value.toneBoost !== undefined && !isFiniteInRange(value.toneBoost, 0.0, 1.0)) return false;
+  if (!isValidExtendedFxFields(value as Record<string, unknown>)) return false;
   if ("stayAwake" in value && value.stayAwake !== undefined && typeof value.stayAwake !== "boolean") return false;
   if ("turnScreenOff" in value && value.turnScreenOff !== undefined && typeof value.turnScreenOff !== "boolean") return false;
   return true;
@@ -2136,28 +2189,90 @@ function readStoredFxPid(): number | null {
   return null;
 }
 
-function writeFxConfig(effects: LiveEffectsOptions): void {
-  const paths = getStatePaths();
-  const fx = getFxPaths();
-  mkdirSync(paths.directory, { recursive: true });
-  const current = getCurrentConfig();
-  const zoomRaw = effects.zoom ?? current.zoom ?? "1x";
-  const factor = parseZoomFactor(zoomRaw) ?? 1;
+function sanitizeOverlayText(text: string | undefined): string {
+  return (text ?? "").replace(/[\r\n=]/g, " ").trim().slice(0, 48);
+}
+
+function resolveMergedFxEffects(effects: LiveEffectsOptions, current: Record<string, string>) {
+  const zoom = effects.zoom ?? current.zoom ?? "1x";
+  const factor = parseZoomFactor(zoom) ?? 1;
+  const panX = effects.panX ?? (Number.parseFloat(current.pan_x ?? "0") || 0);
+  const panY = effects.panY ?? (Number.parseFloat(current.pan_y ?? "0") || 0);
   const mirror = effects.mirror ?? (current.mirror === "on" ? "on" : "off");
   const rotation = effects.rotation ?? (rotations.has(current.rotation ?? "") ? (current.rotation as Rotation) : "0");
   const brightness = effects.brightness ?? (Number.parseFloat(current.brightness ?? "0") || 0);
   const contrast = effects.contrast ?? (Number.parseFloat(current.contrast ?? "1") || 1);
   const saturation = effects.saturation ?? (Number.parseFloat(current.saturation ?? "1") || 1);
   const toneBoost = effects.toneBoost ?? (Number.parseFloat(current.tone_boost ?? "0") || 0);
+  const temperature = effects.temperature ?? (Number.parseFloat(current.temperature ?? "0") || 0);
+  const tint = effects.tint ?? (Number.parseFloat(current.tint ?? "0") || 0);
+  const gamma = effects.gamma ?? (Number.parseFloat(current.gamma ?? "1") || 1);
+  const sharpness = effects.sharpness ?? (Number.parseFloat(current.sharpness ?? "0") || 0);
+  const lut = (effects.lut ?? (lutPresets.has(current.lut ?? "") ? (current.lut as LutPreset) : "none"));
+  const lutStrength = effects.lutStrength ?? (Number.parseFloat(current.lut_strength ?? "1") || 1);
+  const privacy = effects.privacy ?? (current.privacy === "1");
+  const bokeh = effects.bokeh ?? (Number.parseFloat(current.bokeh ?? "0") || 0);
+  const spotlight = effects.spotlight ?? (Number.parseFloat(current.spotlight ?? "0") || 0);
+  const faceX = effects.faceX ?? (Number.parseFloat(current.face_x ?? "0") || 0);
+  const faceY = effects.faceY ?? (Number.parseFloat(current.face_y ?? "0") || 0);
+  const overlayMode = (effects.overlayMode ?? (overlayModes.has(current.overlay_mode ?? "") ? (current.overlay_mode as OverlayMode) : "none"));
+  const overlayText = sanitizeOverlayText(effects.overlayText ?? current.overlay_text);
+  return {
+    zoom,
+    factor,
+    panX,
+    panY,
+    mirror,
+    rotation,
+    brightness,
+    contrast,
+    saturation,
+    toneBoost,
+    temperature,
+    tint,
+    gamma,
+    sharpness,
+    lut,
+    lutStrength,
+    privacy,
+    bokeh,
+    spotlight,
+    faceX,
+    faceY,
+    overlayMode,
+    overlayText,
+  };
+}
+
+function writeFxConfig(effects: LiveEffectsOptions): void {
+  const paths = getStatePaths();
+  const fx = getFxPaths();
+  mkdirSync(paths.directory, { recursive: true });
+  const m = resolveMergedFxEffects(effects, getCurrentConfig());
 
   writeFileSync(fx.config, [
-    `zoom=${factor.toFixed(2)}`,
-    `mirror=${mirror === "on" ? "1" : "0"}`,
-    `rotation=${rotation}`,
-    `brightness=${brightness.toFixed(1)}`,
-    `contrast=${contrast.toFixed(2)}`,
-    `saturation=${saturation.toFixed(2)}`,
-    `tone_boost=${toneBoost.toFixed(2)}`,
+    `zoom=${m.factor.toFixed(2)}`,
+    `pan_x=${m.panX.toFixed(3)}`,
+    `pan_y=${m.panY.toFixed(3)}`,
+    `mirror=${m.mirror === "on" ? "1" : "0"}`,
+    `rotation=${m.rotation}`,
+    `brightness=${m.brightness.toFixed(1)}`,
+    `contrast=${m.contrast.toFixed(2)}`,
+    `saturation=${m.saturation.toFixed(2)}`,
+    `tone_boost=${m.toneBoost.toFixed(2)}`,
+    `temperature=${m.temperature.toFixed(1)}`,
+    `tint=${m.tint.toFixed(1)}`,
+    `gamma=${m.gamma.toFixed(2)}`,
+    `sharpness=${m.sharpness.toFixed(2)}`,
+    `lut=${m.lut}`,
+    `lut_strength=${m.lutStrength.toFixed(2)}`,
+    `privacy=${m.privacy ? "1" : "0"}`,
+    `bokeh=${m.bokeh.toFixed(2)}`,
+    `spotlight=${m.spotlight.toFixed(2)}`,
+    `face_x=${m.faceX.toFixed(3)}`,
+    `face_y=${m.faceY.toFixed(3)}`,
+    `overlay_mode=${m.overlayMode}`,
+    `overlay_text=${m.overlayText}`,
     "",
   ].join("\n"));
 }
@@ -2239,34 +2354,35 @@ export function updateLiveEffects(effects: LiveEffectsOptions): { success: boole
   }
   const paths = getStatePaths();
   const current = getCurrentConfig();
-  const nextZoom = effects.zoom ?? current.zoom ?? "1x";
-  const nextMirror = effects.mirror ?? (current.mirror === "on" ? "on" : "off");
-  const nextRotation = effects.rotation ?? (rotations.has(current.rotation ?? "") ? (current.rotation as Rotation) : "0");
-  const nextBrightness = effects.brightness ?? (Number.parseFloat(current.brightness ?? "0") || 0);
-  const nextContrast = effects.contrast ?? (Number.parseFloat(current.contrast ?? "1") || 1);
-  const nextSaturation = effects.saturation ?? (Number.parseFloat(current.saturation ?? "1") || 1);
-  const nextToneBoost = effects.toneBoost ?? (Number.parseFloat(current.tone_boost ?? "0") || 0);
+  const m = resolveMergedFxEffects(effects, current);
 
-  writeFxConfig({
-    zoom: nextZoom,
-    mirror: nextMirror,
-    rotation: nextRotation,
-    brightness: nextBrightness,
-    contrast: nextContrast,
-    saturation: nextSaturation,
-    toneBoost: nextToneBoost,
-  });
+  writeFxConfig(effects);
 
   if (existsSync(paths.config)) {
     const updated = {
       ...current,
-      zoom: nextZoom,
-      mirror: nextMirror,
-      rotation: nextRotation,
-      brightness: nextBrightness.toFixed(1),
-      contrast: nextContrast.toFixed(2),
-      saturation: nextSaturation.toFixed(2),
-      tone_boost: nextToneBoost.toFixed(2),
+      zoom: m.zoom,
+      pan_x: m.panX.toFixed(3),
+      pan_y: m.panY.toFixed(3),
+      mirror: m.mirror,
+      rotation: m.rotation,
+      brightness: m.brightness.toFixed(1),
+      contrast: m.contrast.toFixed(2),
+      saturation: m.saturation.toFixed(2),
+      tone_boost: m.toneBoost.toFixed(2),
+      temperature: m.temperature.toFixed(1),
+      tint: m.tint.toFixed(1),
+      gamma: m.gamma.toFixed(2),
+      sharpness: m.sharpness.toFixed(2),
+      lut: m.lut,
+      lut_strength: m.lutStrength.toFixed(2),
+      privacy: m.privacy ? "1" : "0",
+      bokeh: m.bokeh.toFixed(2),
+      spotlight: m.spotlight.toFixed(2),
+      face_x: m.faceX.toFixed(3),
+      face_y: m.faceY.toFixed(3),
+      overlay_mode: m.overlayMode,
+      overlay_text: m.overlayText,
     };
     writeFileSync(
       paths.config,
@@ -2601,10 +2717,25 @@ async function startStreamOnce(options: StartStreamOptions, keepFxOnFailure: boo
       `quality=${options.quality ?? "high"}`,
       `mirror=${options.mirror ?? "off"}`,
       `zoom=${options.zoom ?? "1x"}`,
+      `pan_x=${(options.panX ?? 0).toFixed(3)}`,
+      `pan_y=${(options.panY ?? 0).toFixed(3)}`,
       `brightness=${(options.brightness ?? 0).toFixed(1)}`,
       `contrast=${(options.contrast ?? 1).toFixed(2)}`,
       `saturation=${(options.saturation ?? 1).toFixed(2)}`,
       `tone_boost=${(options.toneBoost ?? 0).toFixed(2)}`,
+      `temperature=${(options.temperature ?? 0).toFixed(1)}`,
+      `tint=${(options.tint ?? 0).toFixed(1)}`,
+      `gamma=${(options.gamma ?? 1).toFixed(2)}`,
+      `sharpness=${(options.sharpness ?? 0).toFixed(2)}`,
+      `lut=${options.lut ?? "none"}`,
+      `lut_strength=${(options.lutStrength ?? 1).toFixed(2)}`,
+      `privacy=${options.privacy ? "1" : "0"}`,
+      `bokeh=${(options.bokeh ?? 0).toFixed(2)}`,
+      `spotlight=${(options.spotlight ?? 0).toFixed(2)}`,
+      `face_x=${(options.faceX ?? 0).toFixed(3)}`,
+      `face_y=${(options.faceY ?? 0).toFixed(3)}`,
+      `overlay_mode=${options.overlayMode ?? "none"}`,
+      `overlay_text=${sanitizeOverlayText(options.overlayText)}`,
       `fx=${useFx ? "1" : "0"}`,
       "",
     ].join("\n"));
