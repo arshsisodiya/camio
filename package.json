@@ -71,12 +71,30 @@
         {
           "target": "deb",
           "arch": ["x64"]
+        },
+        {
+          "target": "rpm",
+          "arch": ["x64"]
+        },
+        {
+          "target": "pacman",
+          "arch": ["x64"]
+        },
+        {
+          "target": "tar.gz",
+          "arch": ["x64"]
+        }
+      ],
+      "extraResources": [
+        {
+          "from": "bin",
+          "to": "bin"
         }
       ],
       "category": "Utility",
       "maintainer": "Camio",
-      "synopsis": "Use your Android phone as a webcam",
-      "description": "Turn your Android phone into a high-quality webcam for Linux. No app required on phone - works over USB or WiFi."
+      "synopsis": "Use your Android phone as a studio webcam",
+      "description": "Camo Studio alternative for Linux — turn your Android phone into a high-quality studio webcam over USB or WiFi."
     },
     "win": {
       "icon": "icon.png",

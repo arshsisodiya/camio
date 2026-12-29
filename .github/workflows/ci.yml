@@ -42,9 +42,9 @@ jobs:
       - name: Run tests
         run: pnpm test
 
-      - name: Check Linux installer syntax
+      - name: Check Linux script syntax
         if: runner.os == 'Linux'
-        run: bash -n install.sh setup.sh
+        run: bash -n install.sh setup.sh uninstall.sh uninstall-remote.sh camio
 
       - name: Typecheck
         run: pnpm run typecheck
