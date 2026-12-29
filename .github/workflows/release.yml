@@ -21,49 +21,6 @@ jobs:
             exit 1
           fi
 
-  build-windows:
-    name: Build Windows installer
-    needs: validate-tag
-    runs-on: windows-latest
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 11.0.9
-          run_install: false
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Sync package version with tag
-        shell: bash
-        run: |
-          tag_version="${GITHUB_REF_NAME#v}"
-          node -e "const fs = require('fs'); const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8')); pkg.version = '$tag_version'; fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');"
-
-      - name: Build Windows release
-        run: pnpm run dist:win
-
-      - name: Test Windows installer CLI
-        shell: pwsh
-        run: ./scripts/check-windows-installer.ps1
-
-      - name: Upload Windows artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows
-          path: release/*Setup*.exe
-          if-no-files-found: error
-
   build-linux:
     name: Build Linux packages
     needs: validate-tag
@@ -75,7 +32,7 @@ jobs:
       - name: Install Linux packaging tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y rpm
+          sudo apt-get install -y rpm libarchive-tools
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
@@ -84,7 +41,7 @@ jobs:
           run_install: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: setup-node@v4
         with:
           node-version: 24
           cache: pnpm
@@ -126,7 +83,6 @@ jobs:
   publish:
     name: Publish GitHub Release
     needs:
-      - build-windows
       - build-linux
     runs-on: ubuntu-latest
     permissions:
