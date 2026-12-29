@@ -1,25 +1,41 @@
 # Camio
 
-**Turn your Android phone into a high-quality webcam for Linux or Windows 11.**
+**A Camo Studio alternative for Linux (with Windows 11 support) — turn your Android phone into a high-quality studio webcam.**
 
-No app installation on phone required. Works over USB or WiFi. Supports 1080p, 4K, custom resolutions, and camera rotation. Windows output currently uses OBS Virtual Camera.
+> **Built on [PopDroidCam](https://github.com/MaxySpark/PopDroidCam)**: Camio extends the PopDroidCam base with a native Linux C/libswscale Studio FX pipeline, on-device camera sensor controls, color LUTs, portrait bokeh, local recording, and Thermal Guard.
+
+No Android app installation is required. Works over USB or Wi-Fi with 1080p, 4K, 60fps+ high-speed modes, H.264/H.265 streaming, and full Studio controls. Windows output currently uses OBS Virtual Camera.
+
+![Camio Studio](images/camio-home.png)
 
 ## Features
 
-- **High quality video** - 1080p, 4K, up to 30fps (device dependent)
-- **Zero phone setup** - No app needed, just enable USB/Wireless debugging
-- **USB or WiFi** - Connect via cable or wireless debugging
-- **QR code pairing** - Easy wireless setup with automatic discovery
-- **Multi-camera support** - Choose between back, front, wide, ultrawide lenses
-- **Camera rotation** - Rotate output 0°, 90°, 180°, or 270°
-- **Device model display** - Shows phone model name instead of cryptic serial numbers
-- **Works everywhere** - Zoom, Meet, Teams, OBS, Chrome, Firefox
-- **Desktop App** - Native Electron GUI with live preview
-- **Web GUI** - Browser-based interface
-- **CLI + TUI** - Command-line and interactive terminal interface
-- **Background mode** - No window, no dock icon
+### Studio FX Pipeline (Linux)
+- **Color & Tone Grading** - Real-time Brightness, Contrast, Saturation, White Balance, Gamma, and Sharpness via the native `camio-fx` pipeline (`Camio-Raw` → `Camio`)
+- **Color LUTs & Looks** - Built-in presets (`teal_orange`, `filmic`, `cool_crisp`, `bw_noir`, `golden`) with adjustable strength
+- **Framing & Pan/Zoom** - Continuous digital zoom with Pan X / Pan Y positioning, rotation (0°/90°/180°/270°), and horizontal mirroring
+- **Portrait Bokeh & Spotlight** - Software background blur and subject spotlight/vignette
+- **Privacy Curtain & Overlay** - Instant privacy freeze/curtain mode and customizable text watermark overlay
+- **Multi-Output Virtual Cameras** - Supports multiple `v4l2loopback` outputs (`Camio`, `Camio-2`, `Camio-Raw`) plus an internal low-latency FX preview stream
 
-<img width="1268" height="1356" alt="Image" src="https://github.com/user-attachments/assets/2e134014-7176-4e8d-8e0f-f4854c59a08e" />
+### Camera & Hardware Controls
+- **1-Click Lens Pills** - Automatic multi-lens detection with HAL clone deduplication (`1x Main`, `0.5x Ultra-Wide`, `Telephoto`, `Front`)
+- **Tap-to-Focus & AE/AF Metering** - Click directly on the live preview to focus and meter on a region, or reset metering
+- **On-Device Sensor Controls** - Adjust Exposure Compensation, ISO, Shutter Speed, Manual Focus, Torch/Flash, and AE/AWB lock over a custom `scrcpy-server` control socket
+- **4K, 60fps+ High-Speed & H.265** - Supports 720p, 1080p, 4K, custom `WxH` resolutions, 60fps+ high-speed modes, H.264/H.265 codecs, and `low` / `medium` / `high` / `ultra` bitrate presets
+- **Power Saving** - `stayAwake` and `turnScreenOff` options to keep the phone awake while turning off its screen during long calls
+
+### Recording, Profiles & Protection
+- **Snapshots & Local Video Recording** - Instant PNG snapshots (`Pictures/Camio/`) and configurable MP4, MKV, or WebM local recordings (`Videos/Camio/`)
+- **Thermal Guard** - Real-time phone battery temperature and Android `thermalservice` throttling monitor with an automatic step-down ladder (with hysteresis and cooldown) to prevent overheating
+- **Studio Profiles & Custom Scenes** - Save and recall complete camera + FX configurations and custom scenes
+
+### Connectivity & Interfaces
+- **Zero Phone App Required** - Just enable USB or Wireless debugging
+- **USB & Wi-Fi with Live Tracking** - Real-time `adb track-devices` updates, device model names, and a live Wireless ADB TCP latency meter
+- **QR Code & mDNS Pairing** - Scan a terminal or desktop QR code for automatic wireless discovery and pairing
+- **4 Interfaces** - Electron Desktop Studio (with Dark/Light themes, System Tray, and Phone Setup Onboarding), Web GUI, Ink React TUI, and Bash/Node CLI
+- **Works Everywhere** - Zoom, Google Meet, Microsoft Teams, OBS Studio, Chrome, Firefox, Discord
 
 ## Install Without Cloning
 
@@ -327,19 +343,21 @@ Camio offers four ways to use it:
 | **TUI** | `camio` | Interactive terminal interface |
 | **CLI** | `camio start` | Background streaming |
 
-### Desktop App (Recommended)
+### Desktop App — Camio Studio (Recommended)
 
 ```bash
 camio desktop
 ```
 
 Features:
-- **Live camera preview** - See your camera feed in real-time
-- **Device detection** - Automatically finds connected phones with model names
-- **Camera selection** - Choose between front/back and different lenses
-- **Resolution & FPS** - Pick from supported options
-- **Rotation control** - Rotate camera output 0°, 90°, 180°, 270°
-- **WiFi pairing** - Connect to phones wirelessly
+- **Live camera preview** - Real-time preview (including internal FX preview stream on Linux) with click-to-focus / AE-AF metering
+- **1-click lens pills** - Automatically detects and labels back, front, wide, ultrawide, and telephoto lenses
+- **Studio FX pipeline** - Live Brightness, Contrast, Saturation, White Balance, Gamma, Sharpness, Color LUTs, Pan/Zoom, Portrait Bokeh, Spotlight, Privacy Curtain, and Text Overlay
+- **On-device sensor controls** - Exposure, ISO, Shutter Speed, Manual Focus, Torch, and AE/AWB lock
+- **Snapshots & Recording** - Capture PNG snapshots to `Pictures/Camio` and record MP4/MKV/WebM video to `Videos/Camio`
+- **Thermal Guard** - Live phone battery temperature & throttling monitor with automatic resolution/FPS step-down
+- **Profiles, Scenes & Themes** - Save Studio Profiles and Custom Scenes, switch Dark/Light themes, and keep running in the system tray
+- **Wi-Fi & QR pairing** - Built-in QR pairing, mDNS discovery, wireless ADB latency meter, and interactive Phone Setup Guide
 
 ### Web GUI
 
@@ -616,14 +634,17 @@ Pushing a version tag matching `package.json`, such as `v1.1.3`, runs `.github/w
 | File/Directory | Description |
 |----------------|-------------|
 | `camio` | Main CLI command (bash) |
+| `src/cli.ts` | Cross-platform Node/Electron CLI entrypoint |
 | `src/desktop/main.ts` | Desktop app main process (Electron) |
 | `src/desktop/preload.cts` | Electron preload script for IPC |
-| `src/desktop/renderer/` | Desktop app UI (HTML/CSS/JS) |
+| `src/desktop/renderer/` | Camio Studio UI (HTML/CSS/JS) |
+| `src/fx/camio-fx.c` | Native Linux Studio FX processor (`bin/camio-fx`) |
 | `src/gui/server.ts` | Web GUI server (Bun) |
 | `src/gui/index.html` | Web GUI interface |
 | `src/App.tsx` | Terminal UI (Ink React) |
-| `src/utils.ts` | Shared utilities (device/camera management) |
+| `src/utils.ts` | Shared utilities (device/camera, FX, thermal, mDNS) |
 | `src/qr-pair.ts` | QR code pairing with mDNS discovery |
+| `patches/scrcpy-server-camera-ctrl.patch` | Custom scrcpy camera control socket patch |
 | `setup.sh` | Install dependencies and build scrcpy |
 | `uninstall.sh` | Remove installation and cleanup |
 
@@ -636,6 +657,8 @@ Camio stores runtime state in `~/.local/state/camio/` on Linux and `%LOCALAPPDAT
 | `pid` | Process ID of running stream |
 | `config` | Current stream settings (resolution, fps, rotation, etc.) |
 | `scrcpy.log` | scrcpy output for debugging |
+| `fx.pid` / `fx.conf` / `fx.log` / `fx.stats` | Linux FX pipeline process, config, logs, and FPS/drop stats |
+| `last-wireless.json` | Last connected wireless ADB endpoint |
 
 ## Troubleshooting
 
