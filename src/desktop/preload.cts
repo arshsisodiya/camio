@@ -91,6 +91,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   saveSnapshot: (dataUrl: string) => ipcRenderer.invoke("save-snapshot", dataUrl),
   saveRecording: (data: Uint8Array, ext?: string, options?: { bitrate?: number }) => ipcRenderer.invoke("save-recording", data, ext, options),
   setMiniMode: (enabled: boolean) => ipcRenderer.invoke("set-mini-mode", enabled),
+  setTheme: (theme: "dark" | "light") => ipcRenderer.invoke("set-theme", theme),
   updateLiveEffects: (effects: {
     rotation?: string;
     mirror?: string;
@@ -312,6 +313,7 @@ declare global {
         aspectRatio?: string;
       }) => Promise<{ success: boolean; mode: "realtime" | "inactive"; error?: string }>;
       setMiniMode: (enabled: boolean) => Promise<boolean>;
+      setTheme: (theme: "dark" | "light") => Promise<boolean>;
       getCameraControls: () => Promise<Record<string, unknown>>;
       setCameraControl: (cmd: string, arg?: string) => Promise<Record<string, unknown>>;
       stopStream: () => Promise<boolean>;

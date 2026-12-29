@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:;">
   <title>Camio</title>
-  <link rel="icon" type="image/png" href="icon.png">
+  <link rel="icon" type="image/png" href="icon.png" id="appFavicon">
   <script src="vendor/pico.js"></script>
   <style>
     :root {
@@ -2835,7 +2835,7 @@
     <header class="studio-topbar">
       <div class="topbar-left">
         <div class="topbar-brand">
-          <img src="icon.png" alt="Camio" class="logo-img">
+          <img src="icon.png" alt="Camio" class="logo-img" id="topbarLogoImg">
           <span class="title">Camio<span class="title-sub"> Studio</span></span>
         </div>
         <span class="studio-badge">Virtual Camera</span>
@@ -2976,7 +2976,7 @@
           </div>
             <div class="preview-overlay" id="previewOverlay">
               <div class="preview-empty-card">
-                <div class="preview-icon-ring" id="previewIconRing"><img src="icon.png" alt="Camio" class="preview-logo-img"></div>
+                <div class="preview-icon-ring" id="previewIconRing"><img src="icon.png" alt="Camio" class="preview-logo-img" id="previewLogoImg"></div>
                 <div class="preview-title" id="previewTitle">Camera Standby</div>
                 <div class="preview-text" id="previewText">Your phone is ready to stream as a virtual camera.</div>
                 <div class="preview-progress hidden" id="previewProgressBar"><div class="preview-progress-fill"></div></div>
@@ -7190,7 +7190,14 @@
 
     function applyTheme(theme) {
       const next = theme === 'light' ? 'light' : 'dark';
+      const iconSrc = next === 'light' ? 'icon-light.png' : 'icon.png';
       document.documentElement.dataset.theme = next;
+      const favicon = document.getElementById('appFavicon');
+      if (favicon) favicon.setAttribute('href', iconSrc);
+      const topbarLogo = document.getElementById('topbarLogoImg');
+      if (topbarLogo) topbarLogo.setAttribute('src', iconSrc);
+      const previewLogo = document.getElementById('previewLogoImg');
+      if (previewLogo) previewLogo.setAttribute('src', iconSrc);
       const btn = document.getElementById('themeToggleBtn');
       if (btn) {
         btn.innerHTML = next === 'light' ? svgIco('i-moon', 'ico') : svgIco('i-sun', 'ico');
@@ -7199,6 +7206,9 @@
       document.getElementById('settingsThemeDarkBtn')?.classList.toggle('active', next === 'dark');
       document.getElementById('settingsThemeLightBtn')?.classList.toggle('active', next === 'light');
       if (typeof updateAllSliderTracks === 'function') updateAllSliderTracks();
+      if (window.electronAPI && typeof window.electronAPI.setTheme === 'function') {
+        void window.electronAPI.setTheme(next);
+      }
     }
 
     function toggleTheme() {

@@ -112,8 +112,29 @@ if [ "$BUILD_SCRCPY" = true ]; then
 fi
 
 echo ">>> Installing camio command..."
-mkdir -p "$HOME/.local/bin"
+mkdir -p "$HOME/.local/bin" "$HOME/.local/share/applications"
+rm -f "$HOME/.local/bin/popdroidcam" "$HOME/.local/bin/popdroidcam-desktop"
+rm -f "$HOME/.local/share/applications/popdroidcam.desktop"
+rm -f "$HOME/.local/share/icons/hicolor/256x256/apps/popdroidcam.png" "$HOME/.local/share/icons/hicolor/512x512/apps/popdroidcam.png"
 ln -sf "$SCRIPT_DIR/camio" "$HOME/.local/bin/camio"
+
+cat > "$HOME/.local/bin/camio-desktop" << EOF
+#!/bin/bash
+set -e
+
+APP_DIR="$SCRIPT_DIR"
+export BUN_INSTALL="\$HOME/.bun"
+export PNPM_HOME="\$HOME/.local/share/pnpm"
+export PATH="/usr/local/bin:\$HOME/.local/bin:\$BUN_INSTALL/bin:\$PNPM_HOME/bin:\$PNPM_HOME:\$PATH"
+
+cd "\$APP_DIR"
+if [ ! -f "dist/desktop/main.js" ]; then
+    pnpm run desktop:build
+fi
+
+exec "\$APP_DIR/node_modules/.bin/electron" "\$APP_DIR/dist/desktop/main.js" "\$@"
+EOF
+chmod +x "$HOME/.local/bin/camio-desktop"
 
 if [ -f "$SCRIPT_DIR/icon.png" ]; then
     echo ">>> Installing app icon..."
@@ -124,6 +145,26 @@ if [ -f "$SCRIPT_DIR/icon.png" ]; then
     if command -v gtk-update-icon-cache >/dev/null 2>&1; then
         gtk-update-icon-cache -f -t "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
     fi
+fi
+
+cat > "$HOME/.local/share/applications/camio.desktop" << EOF
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Camio
+GenericName=Android Webcam
+Comment=Turn your Android phone into a high-quality webcam
+Exec=$HOME/.local/bin/camio-desktop
+Icon=camio
+Terminal=false
+Categories=AudioVideo;Video;
+Keywords=webcam;camera;android;phone;scrcpy;
+StartupNotify=true
+StartupWMClass=Camio
+EOF
+chmod +x "$HOME/.local/share/applications/camio.desktop"
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
 fi
 
 if [[ ":$PATH:" != *":$HOME/.local/bin:"* ]]; then

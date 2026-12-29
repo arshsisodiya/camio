@@ -54,12 +54,18 @@ let suppressAutoConnect = false;
 let stopDeviceWatcher: (() => void) | null = null;
 
 const isDev = process.env.NODE_ENV === "development";
+type AppTheme = "dark" | "light";
+let currentTheme: AppTheme = "dark";
 
-function getAppIcon(): Electron.NativeImage | undefined {
+function getAppIcon(theme: AppTheme = currentTheme): Electron.NativeImage | undefined {
+  const fileName = theme === "light" ? "icon-light.png" : "icon.png";
   const candidates = [
-    join(__dirname, "icon.png"),
-    join(__dirname, "..", "..", "icon.png"),
+    join(__dirname, fileName),
+    join(__dirname, "..", "..", fileName),
   ];
+  if (theme === "light") {
+    candidates.push(join(__dirname, "icon.png"), join(__dirname, "..", "..", "icon.png"));
+  }
   for (const candidate of candidates) {
     if (existsSync(candidate)) {
       const img = nativeImage.createFromPath(candidate);
@@ -67,6 +73,22 @@ function getAppIcon(): Electron.NativeImage | undefined {
     }
   }
   return undefined;
+}
+
+function applyAppIcon(theme: AppTheme) {
+  currentTheme = theme;
+  const appIcon = getAppIcon(theme);
+  if (!appIcon) return;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.setIcon(appIcon);
+  }
+  if (tray && !tray.isDestroyed()) {
+    const traySize = process.platform === "linux" ? 22 : 16;
+    tray.setImage(appIcon.resize({ width: traySize, height: traySize }));
+  }
+  if (app.dock) {
+    app.dock.setIcon(appIcon);
+  }
 }
 
 function showMainWindow() {
@@ -334,6 +356,12 @@ function setupIPC() {
         mainWindow.setSize(1100, 750);
       }
     }
+    return true;
+  });
+
+  ipcMain.handle("set-theme", (_event: Electron.IpcMainInvokeEvent, theme: unknown) => {
+    const next: AppTheme = theme === "light" ? "light" : "dark";
+    applyAppIcon(next);
     return true;
   });
 

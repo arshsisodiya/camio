@@ -23,3 +23,5 @@ await mkdir("dist/desktop", { recursive: true });
 await cp("src/desktop/renderer", "dist/desktop/renderer", { recursive: true });
 await cp("icon.png", "dist/desktop/icon.png");
 await cp("icon.png", "dist/desktop/renderer/icon.png");
+await cp("icon-light.png", "dist/desktop/icon-light.png");
+await cp("icon-light.png", "dist/desktop/renderer/icon-light.png");
