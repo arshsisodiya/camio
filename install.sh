@@ -1,10 +1,10 @@
 #!/bin/bash
 set -e
 
-INSTALL_DIR="$HOME/.local/popdroidcam"
-REPO_URL="https://github.com/MaxySpark/PopDroidCam.git"
+INSTALL_DIR="$HOME/.local/camio"
+REPO_URL="https://github.com/arshsisodiya/camio.git"
 
-echo "=== PopDroidCam Installer ==="
+echo "=== Camio Installer ==="
 echo ""
 
 # Check if git is installed
@@ -20,12 +20,12 @@ fi
 
 # Check if already installed
 if [ -d "$INSTALL_DIR" ]; then
-    echo "PopDroidCam is already installed at $INSTALL_DIR"
+    echo "Camio is already installed at $INSTALL_DIR"
     echo ""
     read -p "Do you want to update it? (y/N) " -n 1 -r
     echo ""
     if [[ $REPLY =~ ^[Yy]$ ]]; then
-        echo ">>> Updating PopDroidCam..."
+        echo ">>> Updating Camio..."
         cd "$INSTALL_DIR"
         git pull
         ./setup.sh
@@ -40,7 +40,7 @@ fi
 mkdir -p "$HOME/.local"
 
 # Clone the repository
-echo ">>> Cloning PopDroidCam to $INSTALL_DIR..."
+echo ">>> Cloning Camio to $INSTALL_DIR..."
 git clone "$REPO_URL" "$INSTALL_DIR"
 
 # Run setup
@@ -52,6 +52,6 @@ cd "$INSTALL_DIR"
 echo ""
 echo "=== Installation Complete! ==="
 echo ""
-echo "PopDroidCam is installed at: $INSTALL_DIR"
+echo "Camio is installed at: $INSTALL_DIR"
 echo ""
-echo "Run 'popdroidcam' to get started!"
+echo "Run 'camio' to get started!"

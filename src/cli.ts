@@ -15,9 +15,9 @@ import {
 } from "./utils.js";
 
 function printHelp(): void {
-  console.log(`PopDroidCam - Use an Android phone as a webcam
+  console.log(`Camio - Use an Android phone as a webcam
 
-Usage: popdroidcam <command> [options]
+Usage: camio <command> [options]
 
 Commands:
   devices                         List connected devices
@@ -108,7 +108,7 @@ async function start(args: string[]): Promise<number> {
     ?? Object.keys(cameras).find((id) => cameras[id]?.facing === facing)
     ?? Object.keys(cameras)[0];
   if (!cameraId) {
-    console.error("No phone camera found. Run `popdroidcam list` first.");
+    console.error("No phone camera found. Run `camio list` first.");
     return 1;
   }
 
@@ -138,7 +138,7 @@ async function start(args: string[]): Promise<number> {
     console.error(result.error);
     return 1;
   }
-  console.log(`Camera started (PID: ${result.pid}). On Windows, capture "PopDroidCam Camera" in OBS.`);
+  console.log(`Camera started (PID: ${result.pid}). On Windows, capture "Camio Camera" in OBS.`);
   return 0;
 }
 

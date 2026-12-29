@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>PopDroidCam</title>
+  <title>Camio</title>
   <link rel="icon" type="image/png" href="/icon.png">
   <style>
     :root {
@@ -386,8 +386,8 @@
 
     <aside class="sidebar">
       <div class="sidebar-header">
-        <img src="/icon.png" alt="PopDroidCam" style="width:24px;height:24px;border-radius:6px;object-fit:contain;">
-        <span class="title">PopDroidCam</span>
+        <img src="/icon.png" alt="Camio" style="width:24px;height:24px;border-radius:6px;object-fit:contain;">
+        <span class="title">Camio</span>
       </div>
 
       <div class="tabs">
@@ -652,8 +652,8 @@
       if (previewRetryTimer) { clearTimeout(previewRetryTimer); previewRetryTimer = null; }
       try {
         const devices = await navigator.mediaDevices.enumerateDevices();
-        const videoInputs = devices.filter(d => d.kind === 'videoinput' && d.label && !d.label.toLowerCase().includes('popdroidcam-raw'));
-        const cam = videoInputs.find(d => d.label.toLowerCase().includes('popdroidcam'))
+        const videoInputs = devices.filter(d => d.kind === 'videoinput' && d.label && !d.label.toLowerCase().includes('camio-raw'));
+        const cam = videoInputs.find(d => d.label.toLowerCase().includes('camio'))
           || videoInputs.find(d =>
             d.label.toLowerCase().includes('android') ||
             d.label.toLowerCase().includes('v4l2') ||

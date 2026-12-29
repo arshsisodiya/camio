@@ -9,8 +9,11 @@ import {
   adbConnectDetailed,
   buildScrcpyCommand,
   cancelQrPairing,
+  classifyThermalLevel,
   clearLastConnection,
+  createThermalGuardState,
   describeStartupFailure,
+  evaluateThermalGuard,
   generateQrPairingCredentials,
   getLastConnection,
   getQrPairingStatus,
@@ -23,6 +26,8 @@ import {
   isStartupReadyLog,
   measureWirelessLatency,
   parseAdbDevices,
+  parseBatteryDump,
+  parseThermalServiceDump,
   parseWirelessEndpoint,
   parseAdbMdnsServicesOutput,
   parseActiveCameraPackages,
@@ -43,22 +48,22 @@ import {
 
 test("uses LocalAppData for Windows state", () => {
   const paths = getStatePaths("win32", { LOCALAPPDATA: "C:\\Users\\test\\AppData\\Local" }, "C:\\Users\\test");
-  assert.equal(paths.directory, "C:\\Users\\test\\AppData\\Local\\PopDroidCam");
-  assert.equal(paths.log, "C:\\Users\\test\\AppData\\Local\\PopDroidCam\\scrcpy.log");
+  assert.equal(paths.directory, "C:\\Users\\test\\AppData\\Local\\Camio");
+  assert.equal(paths.log, "C:\\Users\\test\\AppData\\Local\\Camio\\scrcpy.log");
 });
 
 test("preserves Linux state location", () => {
   const paths = getStatePaths("linux", {}, "/home/test");
-  assert.equal(paths.directory, "/home/test/.local/state/popdroidcam");
+  assert.equal(paths.directory, "/home/test/.local/state/camio");
 });
 
 test("prefers configured and packaged executables", () => {
   assert.equal(
-    resolveExecutable("adb", "win32", { POPDROIDCAM_BIN_DIR: "C:\\tools" }, "C:\\app\\PopDroidCam.exe", () => false),
+    resolveExecutable("adb", "win32", { CAMIO_BIN_DIR: "C:\\tools" }, "C:\\app\\Camio.exe", () => false),
     "C:\\tools\\adb.exe",
   );
   assert.equal(
-    resolveExecutable("scrcpy", "win32", {}, "C:\\app\\PopDroidCam.exe", () => true),
+    resolveExecutable("scrcpy", "win32", {}, "C:\\app\\Camio.exe", () => true),
     "C:\\app\\resources\\bin\\scrcpy.exe",
   );
   assert.equal(resolveExecutable("scrcpy", "linux", {}, "/usr/bin/node", () => false), "scrcpy");
@@ -155,8 +160,23 @@ test("rejects malformed stream options", () => {
 
 test("validates IPC stream options", () => {
   assert.equal(isStartStreamOptions({ cameraId: "0", resolution: "1920x1080", fps: "30", quality: "medium" }), true);
+  assert.equal(isStartStreamOptions({ cameraId: "0", resolution: "3840x2160", fps: "30", quality: "max", videoCodec: "h265" }), true);
   assert.equal(isStartStreamOptions({ cameraId: "0", resolution: "1920x1080", fps: "30", quality: "maximum" }), false);
   assert.equal(isStartStreamOptions(null), false);
+});
+
+test("overrides hardcoded 60fps encoder frame-rate for 4K streams and supports h265", () => {
+  const h264Uhd = buildScrcpyCommand({ cameraId: "0", resolution: "3840x2160", fps: "30", quality: "ultra" }, "linux", "/dev/video9");
+  if (!h264Uhd.success) assert.fail(h264Uhd.error);
+  assert.ok(h264Uhd.args.includes("--video-codec=h264"));
+  assert.ok(h264Uhd.args.includes("--video-codec-options=frame-rate=30"));
+  assert.ok(h264Uhd.args.includes("--video-bit-rate=32M"));
+
+  const hevcUhd = buildScrcpyCommand({ cameraId: "0", resolution: "3840x2160", fps: "30", quality: "max", videoCodec: "h265" }, "linux", "/dev/video9");
+  if (!hevcUhd.success) assert.fail(hevcUhd.error);
+  assert.ok(hevcUhd.args.includes("--video-codec=h265"));
+  assert.ok(hevcUhd.args.includes("--video-codec-options=frame-rate=30"));
+  assert.ok(hevcUhd.args.includes("--video-bit-rate=50M"));
 });
 
 test("classifies actionable scrcpy startup failures", () => {
@@ -173,7 +193,7 @@ test("classifies actionable scrcpy startup failures", () => {
 
 test("recognizes owned Linux scrcpy camera processes", () => {
   assert.equal(isScrcpyCommandLine("/usr/local/bin/scrcpy --video-source=camera --no-window"), true);
-  assert.equal(isScrcpyCommandLine('"C:\\Program Files\\PopDroidCam\\resources\\bin\\scrcpy.exe" --video-source=camera'), true);
+  assert.equal(isScrcpyCommandLine('"C:\\Program Files\\Camio\\resources\\bin\\scrcpy.exe" --video-source=camera'), true);
   assert.equal(isScrcpyCommandLine("/usr/bin/other --video-source=camera"), false);
   assert.equal(isScrcpyCommandLine("/usr/local/bin/scrcpy --video-source=display"), false);
 });
@@ -290,7 +310,7 @@ function encodeDnsName(name: string): Buffer {
 
 test("generates ADB QR pairing credentials and parses pairing mDNS endpoints", async () => {
   const creds = generateQrPairingCredentials();
-  assert.match(creds.serviceName, /^popdroidcam-[0-9a-f]{8}$/);
+  assert.match(creds.serviceName, /^camio-[0-9a-f]{8}$/);
   assert.match(creds.password, /^\d{6}$/);
   assert.equal(creds.payload, `WIFI:T:ADB;S:${creds.serviceName};P:${creds.password};;`);
 
@@ -378,7 +398,7 @@ test("parses high-speed 60fps+ options and PTR targets for mDNS discovery", () =
   const ptrHeader = Buffer.alloc(12);
   ptrHeader.writeUInt16BE(1, 6); // ANCOUNT = 1
   const ptrOwner = encodeDnsName("_adb-tls-pairing._tcp.local");
-  const ptrTarget = encodeDnsName("popdroidcam-12345678._adb-tls-pairing._tcp.local");
+  const ptrTarget = encodeDnsName("camio-12345678._adb-tls-pairing._tcp.local");
   const ptrMeta = Buffer.alloc(10);
   ptrMeta.writeUInt16BE(12, 0); // PTR
   ptrMeta.writeUInt16BE(1, 2);
@@ -386,7 +406,7 @@ test("parses high-speed 60fps+ options and PTR targets for mDNS discovery", () =
   const ptrPkt = Buffer.concat([ptrHeader, ptrOwner, ptrMeta, ptrTarget]);
   const details = parseMdnsServicePacketDetails(ptrPkt, "192.168.1.5", "_adb-tls-pairing");
   assert.deepEqual(details.endpoints, []);
-  assert.deepEqual(details.ptrTargets, ["popdroidcam-12345678._adb-tls-pairing._tcp.local"]);
+  assert.deepEqual(details.ptrTargets, ["camio-12345678._adb-tls-pairing._tcp.local"]);
 
   // Cross-packet A + SRV resolution and loopback fallbackIp rejection.
   const knownHosts = new Map<string, string>();
@@ -401,7 +421,7 @@ test("parses high-speed 60fps+ options and PTR targets for mDNS discovery", () =
 
   const srvHdr = Buffer.alloc(12);
   srvHdr.writeUInt16BE(1, 6);
-  const srvOwner = encodeDnsName("popdroidcam-12345678._adb-tls-pairing._tcp.local");
+  const srvOwner = encodeDnsName("camio-12345678._adb-tls-pairing._tcp.local");
   const srvPayload = Buffer.concat([Buffer.from([0, 0, 0, 0, 0xe7, 0x0f]), hostName]); // port 59151
   const srvMeta = Buffer.alloc(10);
   srvMeta.writeUInt16BE(33, 0); // SRV
@@ -414,7 +434,7 @@ test("parses high-speed 60fps+ options and PTR targets for mDNS discovery", () =
   // With knownHosts populated from packet 1, packet 2 resolves to 192.168.1.77:59151.
   parseMdnsServicePacketDetails(aPkt, "127.0.0.1", "_adb-tls-pairing", knownHosts);
   assert.deepEqual(parseMdnsServicePacketDetails(srvPkt, "127.0.0.1", "_adb-tls-pairing", knownHosts).endpoints, [
-    { instance: "popdroidcam-12345678", ip: "192.168.1.77", port: "59151" },
+    { instance: "camio-12345678", ip: "192.168.1.77", port: "59151" },
   ]);
 });
 
@@ -444,7 +464,7 @@ test("filters unstreamable 0-resolution cameras and classifies frame/high-speed 
 });
 
 test("persists and clears last wireless connection with validation", () => {
-  const dir = mkdtempSync(join(tmpdir(), "popdroidcam-conn-"));
+  const dir = mkdtempSync(join(tmpdir(), "camio-conn-"));
   try {
     const paths = getStatePaths("linux", {}, dir);
     assert.equal(getLastConnection(paths), null);
@@ -624,4 +644,81 @@ test("validates Camo studio FX options (pan, WB, gamma, sharpness, LUT, privacy,
   assert.equal(isLiveEffectsOptions({ aspectRatio: "1:1" }), true);
   assert.equal(isLiveEffectsOptions({ aspectRatio: "9:16" }), true);
   assert.equal(isLiveEffectsOptions({ aspectRatio: "21:9" }), false);
+});
+
+test("parses battery temperature and thermalservice throttling status", () => {
+  const bat = parseBatteryDump("  level: 84\n  status: 2\n  temperature: 392\n");
+  assert.deepEqual(bat, { level: 84, charging: true, temperatureC: 39.2 });
+
+  const batNoTemp = parseBatteryDump("  level: 50\n  status: 3\n");
+  assert.deepEqual(batNoTemp, { level: 50, charging: false });
+
+  assert.deepEqual(parseThermalServiceDump("Current thermal status: 2"), { thermalStatus: 2 });
+  assert.deepEqual(parseThermalServiceDump("mStatus=THERMAL_STATUS_SEVERE"), { thermalStatus: 3 });
+  assert.deepEqual(parseThermalServiceDump("no thermal info"), { thermalStatus: null });
+
+  assert.equal(classifyThermalLevel(36.0, 0).level, "normal");
+  assert.equal(classifyThermalLevel(40.5, 0).level, "warm");
+  assert.equal(classifyThermalLevel(43.2, 0).level, "hot");
+  assert.equal(classifyThermalLevel(45.1, 0).level, "critical");
+  assert.equal(classifyThermalLevel(37.0, 3).level, "critical");
+});
+
+test("evaluates Thermal Guard step-down ladder with hysteresis and cooldown", () => {
+  const state = createThermalGuardState();
+  const baseInput = {
+    thermalStatus: 0,
+    actualFps: 60,
+    targetFps: 60,
+    droppedFrames: 0,
+    currentResolution: "1920x1080",
+    availableResolutions: ["3840x2160", "1920x1080", "1280x720"],
+    availableFps: ["24", "30", "60"],
+    currentQuality: "ultra" as const,
+  };
+
+  // Tier 1: warm device with screen on -> turns screen off immediately without restarting
+  const d1 = evaluateThermalGuard(state, { ...baseInput, temperatureC: 40.5, turnScreenOff: false, nowMs: 10_000 });
+  assert.equal(d1.action, "screen-off");
+
+  // First hot reading -> waits for sustained 2nd reading
+  const d2 = evaluateThermalGuard(state, { ...baseInput, temperatureC: 43.4, turnScreenOff: true, nowMs: 70_000 });
+  assert.equal(d2.action, "none");
+
+  // Second consecutive hot reading -> Tier 2 steps down 60fps ultra -> 30fps high, keeps 1920x1080
+  const d3 = evaluateThermalGuard(state, { ...baseInput, temperatureC: 43.6, turnScreenOff: true, nowMs: 78_000 });
+  assert.equal(d3.action, "restart");
+  if (d3.action === "restart") {
+    assert.equal(d3.tier, 2);
+    assert.equal(d3.resolution, "1920x1080");
+    assert.equal(d3.fps, "30");
+    assert.equal(d3.quality, "high");
+  }
+
+  // Cooldown prevents immediate subsequent restart even if critical
+  const d4 = evaluateThermalGuard(state, {
+    ...baseInput,
+    temperatureC: 45.5,
+    targetFps: 30,
+    currentQuality: "high",
+    turnScreenOff: true,
+    nowMs: 90_000,
+  });
+  assert.equal(d4.action, "none");
+
+  // After 60s cooldown + 2nd critical reading -> Tier 3 steps down to 1280x720 low
+  const d5 = evaluateThermalGuard(state, {
+    ...baseInput,
+    temperatureC: 45.5,
+    targetFps: 30,
+    currentQuality: "high",
+    turnScreenOff: true,
+    nowMs: 145_000,
+  });
+  assert.equal(d5.action, "restart");
+  if (d5.action === "restart") {
+    assert.equal(d5.tier, 3);
+    assert.equal(d5.resolution, "1280x720");
+    assert.equal(d5.quality, "low");
+  }
 });

@@ -9,7 +9,7 @@ import qrcode
 from zeroconf import IPVersion, ServiceBrowser, ServiceInfo, ServiceListener, Zeroconf
 
 TYPE = "_adb-tls-pairing._tcp.local."
-NAME = "popdroidcam"
+NAME = "camio"
 PASSWORD = randint(100000, 999999)
 QR_FORMAT = f"WIFI:T:ADB;S:{NAME};P:{PASSWORD};;"
 
@@ -72,7 +72,7 @@ def print_qr_terminal(data: str) -> None:
 
 
 def main():
-    print("\033[1m=== PopDroidCam QR Pairing ===\033[0m\n")
+    print("\033[1m=== Camio QR Pairing ===\033[0m\n")
     print("Scan this QR code with your phone:\n")
     print("  Phone → Settings → Developer Options → Wireless debugging")
     print("  → Pair device with QR code\n")
@@ -97,7 +97,7 @@ def main():
     if listener.paired and listener.device_ip:
         print(f"\n\033[92mPairing complete!\033[0m")
         print(f"\nNow connect with:")
-        print(f"  \033[96mpopdroidcam connect {listener.device_ip} <port>\033[0m")
+        print(f"  \033[96mcamio connect {listener.device_ip} <port>\033[0m")
         print(f"\n(Get the port from Wireless debugging screen on phone)")
         return 0
     return 1

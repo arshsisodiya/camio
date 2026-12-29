@@ -899,7 +899,7 @@ index 1aaeafa..c64c9de 100644
 +                    return "{\"ok\":false,\"error\":\"unknown_command\"}";
 +            }
 +        } catch (Exception e) {
-+            Ln.w("PopDroidCam control command failed: " + e.getMessage());
++            Ln.w("Camio control command failed: " + e.getMessage());
 +            return "{\"ok\":false,\"error\":\"" + String.valueOf(e.getMessage()).replace("\"", "'") + "\"}";
 +        }
 +    }
@@ -962,7 +962,7 @@ index 0000000..998e2b4
 +
 +    CameraCaptureCtrl(int scid, Handler handler) {
 +        String suffix = scid >= 0 ? String.format(Locale.US, "%08x", scid) : "default";
-+        this.socketName = "popdroidcam_cam_" + suffix;
++        this.socketName = "camio_cam_" + suffix;
 +        this.handler = handler;
 +    }
 +
@@ -977,12 +977,12 @@ index 0000000..998e2b4
 +        try {
 +            serverSocket = new LocalServerSocket(socketName);
 +            running = true;
-+            Ln.i("PopDroidCam control socket: " + socketName);
-+            acceptThread = new Thread(this::acceptLoop, "popdroidcam-ctrl");
++            Ln.i("Camio control socket: " + socketName);
++            acceptThread = new Thread(this::acceptLoop, "camio-ctrl");
 +            acceptThread.setDaemon(true);
 +            acceptThread.start();
 +        } catch (IOException e) {
-+            Ln.w("Could not open PopDroidCam control socket: " + e.getMessage());
++            Ln.w("Could not open Camio control socket: " + e.getMessage());
 +        }
 +    }
 +
@@ -1002,12 +1002,12 @@ index 0000000..998e2b4
 +        while (running && serverSocket != null) {
 +            try {
 +                LocalSocket client = serverSocket.accept();
-+                Thread t = new Thread(() -> handleClient(client), "popdroidcam-ctrl-client");
++                Thread t = new Thread(() -> handleClient(client), "camio-ctrl-client");
 +                t.setDaemon(true);
 +                t.start();
 +            } catch (IOException e) {
 +                if (running) {
-+                    Ln.w("PopDroidCam control accept error: " + e.getMessage());
++                    Ln.w("Camio control accept error: " + e.getMessage());
 +                }
 +                break;
 +            }

@@ -484,7 +484,7 @@ function App() {
   return (
     <Box flexDirection="column" paddingX={1} paddingY={1} height={terminalHeight}>
       <Box marginBottom={1}>
-        <Text color="cyan" bold>PopDroidCam</Text>
+        <Text color="cyan" bold>Camio</Text>
         <Text>  </Text>
         {loading && <Text color="yellow">...</Text>}
         <Text color="gray">[1/2:tabs] [</Text>
@@ -610,7 +610,7 @@ function App() {
         <Box flexDirection="column">
           <Box flexDirection="column" borderStyle="round" borderColor="gray" paddingX={1} marginBottom={1}>
             <Text color="cyan" bold>QR Pairing (Easiest)</Text>
-            <Text>Run: <Text color="cyan">popdroidcam qr</Text></Text>
+            <Text>Run: <Text color="cyan">camio qr</Text></Text>
           </Box>
 
           <Box flexDirection="column" borderStyle="round" borderColor={["pair_ip", "pair_port", "pair_code"].includes(connectFocus) ? "cyan" : "gray"} paddingX={1} marginBottom={1}>

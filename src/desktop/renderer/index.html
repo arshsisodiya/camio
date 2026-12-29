@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:;">
-  <title>PopDroidCam</title>
+  <title>Camio</title>
   <link rel="icon" type="image/png" href="icon.png">
   <script src="vendor/pico.js"></script>
   <style>
@@ -1854,10 +1854,25 @@
       color: var(--text-dim);
       border: 1px solid var(--border);
       justify-content: center;
-      padding: 8px 10px;
-      border-radius: 999px;
+      align-items: center;
+      gap: 5px;
+      padding: 7px 8px;
+      min-height: 33px;
+      border-radius: var(--radius-md);
       font-weight: 500;
-      font-size: 11.5px;
+      font-size: 11px;
+      line-height: 1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .btn-toggle .ico {
+      flex-shrink: 0;
+    }
+    .power-toggle-row {
+      display: grid;
+      grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.38fr) minmax(0, 0.85fr);
+      gap: 6px;
     }
     .btn-toggle:not(:disabled):hover {
       background: #1e2338;
@@ -2218,6 +2233,549 @@
       text-align: center;
       line-height: 1.45;
     }
+
+    /* =====================================================================
+       Dedicated Studio Views: Connections Hub & App Settings (Camo-style)
+       ===================================================================== */
+    .studio-workspace {
+      position: relative;
+    }
+    .studio-page-view {
+      position: absolute;
+      inset: 0;
+      z-index: 40;
+      background: var(--bg-primary);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      opacity: 1;
+      transition: opacity 0.16s ease;
+    }
+    .studio-page-view.hidden {
+      display: none;
+    }
+    .page-view-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 20px 28px 16px;
+      border-bottom: 1px solid var(--border-subtle);
+      background: var(--bg-secondary);
+      flex-shrink: 0;
+    }
+    .page-view-title-group h2 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    .page-view-title-group p {
+      margin: 3px 0 0;
+      font-size: 12.5px;
+      color: var(--text-dim);
+    }
+    .page-view-header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .page-view-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px 28px 40px;
+    }
+    .page-view-inner {
+      max-width: 1020px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+    .page-section-label {
+      font-size: 11px;
+      font-weight: 650;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    /* Connections Hub */
+    .conn-device-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      gap: 12px;
+    }
+    .conn-device-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .conn-device-card.selected {
+      border-color: var(--accent);
+      box-shadow: inset 0 0 0 1px rgba(118, 87, 246, 0.28);
+    }
+    .conn-device-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: var(--bg-tertiary);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--accent-bright);
+      flex-shrink: 0;
+    }
+    .conn-device-card.selected .conn-device-icon {
+      background: var(--accent-gradient);
+      color: #fff;
+      border-color: transparent;
+    }
+    .conn-device-info {
+      flex: 1;
+      min-width: 0;
+    }
+    .conn-device-name {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .conn-device-meta {
+      font-size: 11.5px;
+      color: var(--text-dim);
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 3px;
+    }
+    .conn-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 600;
+      background: var(--bg-tertiary);
+      color: var(--text-dim);
+      border: 1px solid var(--border-subtle);
+    }
+    .conn-pill.usb { color: var(--success); border-color: rgba(34, 197, 139, 0.3); background: rgba(34, 197, 139, 0.1); }
+    .conn-pill.wifi { color: var(--accent-cyan); border-color: rgba(34, 211, 197, 0.3); background: rgba(34, 211, 197, 0.1); }
+    .conn-pill.warn { color: var(--warning); border-color: rgba(245, 185, 66, 0.3); background: rgba(245, 185, 66, 0.1); }
+    .conn-empty-card {
+      background: var(--bg-card);
+      border: 1px dashed var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      color: var(--text-dim);
+      font-size: 13px;
+    }
+    .conn-methods-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    @media (max-width: 960px) {
+      .conn-methods-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .conn-method-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .conn-method-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .conn-method-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .conn-method-badge {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: var(--accent-dim);
+      color: var(--accent-bright);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .conn-method-badge.usb {
+      background: rgba(34, 197, 139, 0.14);
+      color: var(--success);
+    }
+    .conn-method-badge.wifi {
+      background: rgba(34, 211, 197, 0.14);
+      color: var(--accent-cyan);
+    }
+    .conn-method-title h3 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .conn-method-title p {
+      margin: 2px 0 0;
+      font-size: 11.5px;
+      color: var(--text-dim);
+    }
+    .conn-recommended-tag {
+      font-size: 10px;
+      font-weight: 650;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(34, 197, 139, 0.14);
+      color: var(--success);
+      border: 1px solid rgba(34, 197, 139, 0.28);
+      white-space: nowrap;
+    }
+    .conn-checklist {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-size: 12px;
+      color: var(--text-dim);
+      line-height: 1.4;
+    }
+    .conn-checklist li {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .conn-step-num {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--bg-tertiary);
+      color: var(--text);
+      font-size: 10px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    .conn-session-bar {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 16px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .conn-session-actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    /* Dedicated App Settings View */
+    .settings-shell {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .settings-nav {
+      width: 230px;
+      flex-shrink: 0;
+      background: var(--bg-secondary);
+      border-right: 1px solid var(--border-subtle);
+      padding: 16px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      overflow-y: auto;
+    }
+    .settings-nav-label {
+      font-size: 10.5px;
+      font-weight: 650;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      padding: 10px 10px 5px;
+    }
+    .settings-nav-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: var(--radius-md);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-dim);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.14s ease;
+    }
+    .settings-nav-btn:hover {
+      background: var(--bg-tertiary);
+      color: var(--text);
+    }
+    .settings-nav-btn.active {
+      background: var(--accent-dim);
+      color: var(--accent-bright);
+      border-color: rgba(118, 87, 246, 0.28);
+      font-weight: 600;
+    }
+    .settings-content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px 32px 48px;
+    }
+    .settings-content-inner {
+      max-width: 720px;
+      margin: 0 auto;
+    }
+    .settings-pane {
+      display: none;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .settings-pane.active {
+      display: flex;
+    }
+    .settings-pane-header h3 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 650;
+      color: var(--text);
+    }
+    .settings-pane-header p {
+      margin: 3px 0 0;
+      font-size: 12.5px;
+      color: var(--text-dim);
+    }
+    .settings-group {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+    .settings-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .settings-row:last-child {
+      border-bottom: none;
+    }
+    .settings-row-meta {
+      flex: 1;
+      min-width: 0;
+    }
+    .settings-row-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .settings-row-desc {
+      font-size: 11.5px;
+      color: var(--text-dim);
+      margin-top: 2px;
+      line-height: 1.4;
+    }
+    .settings-row-ctrl {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .settings-row-ctrl select {
+      min-width: 170px;
+    }
+    .settings-switch {
+      position: relative;
+      display: inline-flex;
+      width: 40px;
+      height: 22px;
+      cursor: pointer;
+    }
+    .settings-switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+    .settings-switch-track {
+      position: absolute;
+      inset: 0;
+      background: var(--bg-tertiary);
+      border: 1px solid var(--border-subtle);
+      border-radius: 999px;
+      transition: background 0.16s ease, border-color 0.16s ease;
+    }
+    .settings-switch-track::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--text-dim);
+      transition: transform 0.16s ease, background 0.16s ease;
+    }
+    .settings-switch input:checked + .settings-switch-track {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+    .settings-switch input:checked + .settings-switch-track::after {
+      transform: translateX(18px);
+      background: #fff;
+    }
+    .diag-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      padding: 16px 18px;
+    }
+    .diag-item {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+    }
+    .diag-label {
+      font-size: 10.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+    }
+    .diag-val {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text);
+      margin-top: 3px;
+      word-break: break-all;
+    }
+    .diag-val.ok { color: var(--success); }
+    .diag-val.err { color: var(--danger); }
+
+    /* Refined Home Inspector Accordions & Segmented Rotation */
+    .card.collapsible .card-header.accordion-trigger {
+      cursor: pointer;
+      user-select: none;
+      margin-bottom: 0;
+    }
+    .card.collapsible .card-header.accordion-trigger:hover .section-title {
+      color: var(--text);
+    }
+    .card.collapsible .accordion-header-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .card.collapsible .accordion-chevron {
+      width: 14px;
+      height: 14px;
+      color: var(--text-muted);
+      transition: transform 0.18s ease;
+    }
+    .card.collapsible:not(.collapsed) .card-header.accordion-trigger {
+      margin-bottom: 12px;
+    }
+    .card.collapsible.collapsed .accordion-body {
+      display: none;
+    }
+    .card.collapsible.collapsed .accordion-chevron {
+      transform: rotate(-90deg);
+    }
+    .seg-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      background: var(--bg-input);
+      padding: 3px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-dim);
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 5px 4px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .seg-btn:hover {
+      color: var(--text);
+      background: var(--bg-tertiary);
+    }
+    .seg-btn.active {
+      background: var(--accent);
+      color: #fff;
+      box-shadow: 0 2px 6px rgba(118, 87, 246, 0.35);
+    }
+    .inspector-link-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--accent-bright);
+      background: transparent;
+      border: none;
+      padding: 2px 6px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .inspector-link-btn:hover {
+      background: var(--accent-dim);
+    }
   </style>
 </head>
 <body>
@@ -2269,13 +2827,16 @@
     <symbol id="i-minimize" viewBox="0 0 24 24"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" x2="21" y1="10" y2="3"/><line x1="3" x2="10" y1="21" y2="14"/></symbol>
     <symbol id="i-barchart" viewBox="0 0 24 24"><line x1="12" x2="12" y1="20" y2="10"/><line x1="18" x2="18" y1="20" y2="4"/><line x1="6" x2="6" y1="20" y2="16"/></symbol>
     <symbol id="i-battery" viewBox="0 0 24 24"><rect width="16" height="10" x="2" y="7" rx="2"/><line x1="22" x2="22" y1="11" y2="13"/></symbol>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
   </svg>
   <div class="app">
     <header class="studio-topbar">
       <div class="topbar-left">
         <div class="topbar-brand">
-          <img src="icon.png" alt="PopDroidCam" class="logo-img">
-          <span class="title">PopDroidCam<span class="title-sub"> Studio</span></span>
+          <img src="icon.png" alt="Camio" class="logo-img">
+          <span class="title">Camio<span class="title-sub"> Studio</span></span>
         </div>
         <span class="studio-badge">Virtual Camera</span>
       </div>
@@ -2284,7 +2845,7 @@
         <div class="topbar-pill-group">
           <button type="button" class="topbar-pill active" data-nav="camera" onclick="switchTopNav('camera')"><svg class="ico"><use href="#i-camera"/></svg> Camera</button>
           <button type="button" class="topbar-pill" data-nav="scenes" onclick="switchTopNav('scenes')"><svg class="ico"><use href="#i-layers"/></svg> Scenes</button>
-          <button type="button" class="topbar-pill" data-nav="devices" onclick="switchTopNav('devices')"><svg class="ico"><use href="#i-smartphone"/></svg> Devices</button>
+          <button type="button" class="topbar-pill" data-nav="connections" onclick="switchTopNav('connections')"><svg class="ico"><use href="#i-link"/></svg> Connections</button>
           <button type="button" class="topbar-pill" data-nav="settings" onclick="switchTopNav('settings')"><svg class="ico"><use href="#i-settings"/></svg> Settings</button>
         </div>
       </div>
@@ -2415,7 +2976,7 @@
           </div>
             <div class="preview-overlay" id="previewOverlay">
               <div class="preview-empty-card">
-                <div class="preview-icon-ring" id="previewIconRing"><img src="icon.png" alt="PopDroidCam" class="preview-logo-img"></div>
+                <div class="preview-icon-ring" id="previewIconRing"><img src="icon.png" alt="Camio" class="preview-logo-img"></div>
                 <div class="preview-title" id="previewTitle">Camera Standby</div>
                 <div class="preview-text" id="previewText">Your phone is ready to stream as a virtual camera.</div>
                 <div class="preview-progress hidden" id="previewProgressBar"><div class="preview-progress-fill"></div></div>
@@ -2447,6 +3008,7 @@
                 <span id="statusText">Checking...</span>
                 <span id="statusConfig" class="config-info"></span>
                 <span id="statusStats" class="latency-badge hidden" style="margin-left:4px;"></span>
+                <span id="statusThermal" class="latency-badge hidden" style="margin-left:4px;"></span>
                 <span id="statusLatency" class="latency-badge hidden" style="margin-left:4px;"><span class="latency-dot"></span><span id="statusLatencyText">-- ms</span></span>
               </div>
               <div class="stage-lens-pills hidden" id="stageLensPills"></div>
@@ -2470,7 +3032,7 @@
           </div>
           <div class="bottom-bar-actions">
             <button type="button" class="transport-icon-btn" id="snapshotBtn" onclick="takeSnapshot()" title="Save PNG snapshot (S)"><svg class="ico"><use href="#i-camera"/></svg></button>
-            <button type="button" class="transport-icon-btn" id="recordBtn" onclick="toggleRecording()" title="Record video to Videos/PopDroidCam"><svg class="ico"><use href="#i-record"/></svg></button>
+            <button type="button" class="transport-icon-btn" id="recordBtn" onclick="toggleRecording()" title="Record video to Videos/Camio"><svg class="ico"><use href="#i-record"/></svg></button>
             <button type="button" class="transport-icon-btn" id="privacyToggleBtn" onclick="togglePrivacyVeil()" title="Privacy Mode (P)"><svg class="ico"><use href="#i-eye-off"/></svg></button>
             <button type="button" class="btn-cta-gradient" id="startBtn" onclick="startStream()"><svg class="ico ico-sm"><use href="#i-play"/></svg> Start Camera</button>
             <button type="button" class="btn btn-danger hidden" id="stopBtn" onclick="stopStream()" style="padding:9px 18px;border-radius:10px;"><svg class="ico ico-sm"><use href="#i-stop"/></svg> Stop Camera</button>
@@ -2479,10 +3041,9 @@
       </div>
 
       <aside class="sidebar" id="studioRightRail">
-        <div class="tabs">
+        <div class="tabs" style="grid-template-columns:repeat(2,1fr);">
           <button class="tab active" data-tab="camera"><svg class="ico ico-sm"><use href="#i-camera"/></svg> Camera</button>
           <button class="tab" data-tab="controls"><svg class="ico ico-sm"><use href="#i-sliders"/></svg> Controls</button>
-          <button class="tab" data-tab="connect"><svg class="ico ico-sm"><use href="#i-link"/></svg> Connect</button>
         </div>
 
       <div class="panel-container">
@@ -2490,7 +3051,7 @@
           <div class="output-guide" id="windowsOutputGuide">
             <strong>Windows output uses OBS Virtual Camera.</strong>
             <ol class="output-steps">
-              <li>Add a Window Capture source for “PopDroidCam Camera”.</li>
+              <li>Add a Window Capture source for “Camio Camera”.</li>
               <li>Start OBS Virtual Camera.</li>
               <li>Select “OBS Virtual Camera” in your call.</li>
             </ol>
@@ -2498,33 +3059,18 @@
 
           <div class="card">
             <div class="card-header">
-              <div class="section-title"><svg class="ico ico-sm"><use href="#i-layers"/></svg> Studio Profiles</div>
-              <button type="button" class="btn btn-ghost btn-sm" onclick="saveStudioProfilePrompt()" title="Save current camera, framing &amp; look as a named profile"><svg class="ico ico-sm"><use href="#i-plus"/></svg> New</button>
-          </div>
-            <div class="field-row">
-              <select id="studioProfileSelect" onchange="loadStudioProfile(this.value)">
-                <option value="">Default Setup</option>
-              </select>
-              <button type="button" class="btn btn-ghost btn-icon" id="deleteProfileBtn" onclick="deleteSelectedStudioProfile()" title="Delete selected profile" disabled><svg class="ico ico-sm"><use href="#i-trash"/></svg></button>
-          </div>
-            <div id="profileSaveRow" class="field-row hidden" style="margin-top:8px;">
-              <input type="text" id="newProfileNameInput" placeholder="Profile name (e.g. Desk Call)">
-              <button type="button" class="btn btn-primary btn-sm" onclick="confirmSaveStudioProfile()">Save</button>
-              <button type="button" class="btn btn-ghost btn-sm" onclick="cancelSaveStudioProfile()"><svg class="ico ico-sm"><use href="#i-close"/></svg></button>
-          </div>
-          </div>
-
-          <div class="card">
-            <div class="card-header">
               <div class="section-title"><svg class="ico ico-sm"><use href="#i-smartphone"/></svg> Device</div>
-              <span id="deviceConnectionBadge" class="connection-badge hidden"></span>
-          </div>
-            <div class="field">
+              <div style="display:flex;align-items:center;gap:6px;">
+                <span id="deviceConnectionBadge" class="connection-badge hidden"></span>
+                <button type="button" class="inspector-link-btn" onclick="switchTopNav('connections')" title="Open Connections &amp; Pairing Hub">Manage <svg class="ico ico-sm" style="width:12px;height:12px;"><use href="#i-arrow-right"/></svg></button>
+              </div>
+            </div>
+            <div class="field" style="margin-bottom:0;">
               <div class="field-row">
                 <select id="deviceSelect"><option value="">Select device...</option></select>
                 <button class="btn btn-ghost btn-icon" id="refreshDevicesBtn" onclick="refreshDevices()" title="Refresh devices"><svg class="ico ico-sm"><use href="#i-refresh"/></svg></button>
+              </div>
             </div>
-          </div>
 
             <div id="deviceStatusBanner" class="status-banner hidden"></div>
             <div id="lowBatteryPill" class="status-banner warning hidden"></div>
@@ -2535,69 +3081,86 @@
                   <div class="quick-connect-label"><svg class="ico ico-sm"><use href="#i-zap"/></svg> Quick Connect</div>
                   <div class="quick-connect-target" id="homeQuickConnectTarget">192.168.1.100:5555</div>
                   <div class="quick-connect-sub" id="homeQuickConnectSub">Last connected device</div>
-              </div>
+                </div>
                 <button class="btn btn-primary btn-sm" id="homeQuickConnectBtn" onclick="quickConnectLastDevice()">Connect</button>
+              </div>
             </div>
-          </div>
           </div>
 
           <div class="card">
             <div class="card-header">
-              <div class="section-title"><svg class="ico ico-sm"><use href="#i-camera"/></svg> Camera &amp; Stream</div>
+              <div class="section-title"><svg class="ico ico-sm"><use href="#i-camera"/></svg> Stream &amp; Lens</div>
               <button class="btn btn-ghost btn-sm" id="detectCamerasBtn" onclick="detectCameras()" title="Detect available phone lenses"><svg class="ico ico-sm"><use href="#i-refresh"/></svg> Detect</button>
-          </div>
+            </div>
 
             <div class="field">
               <label class="field-label">Lens</label>
               <select id="cameraSelect"><option value="">Detect first...</option></select>
-          </div>
+            </div>
 
-            <div class="grid-3" style="margin-bottom:10px;">
+            <div class="grid-2" style="margin-bottom:10px;">
               <div class="field" style="margin-bottom:0;">
                 <label class="field-label">Resolution</label>
                 <select id="resolutionSelect"><option value="">-</option></select>
-            </div>
+              </div>
               <div class="field" style="margin-bottom:0;">
                 <label class="field-label">FPS</label>
                 <select id="fpsSelect"><option value="">-</option></select>
+              </div>
             </div>
-              <div class="field" style="margin-bottom:0;">
-                <label class="field-label">Quality</label>
-                <select id="qualitySelect">
-                  <option value="low">Low</option>
-                  <option value="medium">Med</option>
-                  <option value="high" selected>High</option>
-                  <option value="ultra">Ultra</option>
-                </select>
-            </div>
-          </div>
 
-            <div class="grid-3" style="margin-top:8px;">
-              <button type="button" class="btn btn-toggle" id="stayAwakeBtn" onclick="toggleStayAwake()" title="Keep phone screen awake while streaming"><svg class="ico ico-sm"><use href="#i-sun"/></svg> Awake</button>
-              <button type="button" class="btn btn-toggle" id="screenOffBtn" onclick="toggleScreenOff()" title="Turn phone screen off while streaming to save battery"><svg class="ico ico-sm"><use href="#i-moon"/></svg> Screen Off</button>
-              <button type="button" class="btn btn-toggle" id="ecoModeBtn" onclick="toggleEcoMode()" title="Long-call Eco Mode: Screen Off + 30fps + 8 Mbps"><svg class="ico ico-sm"><use href="#i-battery"/></svg> Eco</button>
-          </div>
+            <div class="field" style="margin-bottom:10px;">
+              <label class="field-label">
+                <span>Video Quality &amp; Bitrate</span>
+                <span class="value-badge" id="qualityBitrateBadge">32 Mbps</span>
+              </label>
+              <select id="qualitySelect">
+                <option value="low">Low — 4 Mbps (Battery Saver)</option>
+                <option value="medium">Medium — 8 Mbps (Balanced)</option>
+                <option value="high">High — 16 Mbps (Crisp HD)</option>
+                <option value="ultra" selected>Ultra — 32 Mbps (Recommended)</option>
+                <option value="max">Max — 50 Mbps (Highest Quality)</option>
+              </select>
+            </div>
+
+            <div class="power-toggle-row">
+              <button type="button" class="btn btn-toggle" id="stayAwakeBtn" onclick="toggleStayAwake()" title="Keep phone screen awake while streaming"><svg class="ico ico-sm"><use href="#i-sun"/></svg><span>Awake</span></button>
+              <button type="button" class="btn btn-toggle" id="screenOffBtn" onclick="toggleScreenOff()" title="Turn phone screen off while streaming to save battery"><svg class="ico ico-sm"><use href="#i-moon"/></svg><span>Screen Off</span></button>
+              <button type="button" class="btn btn-toggle" id="ecoModeBtn" onclick="toggleEcoMode()" title="Long-call Eco Mode: Screen Off + 30fps + 8 Mbps"><svg class="ico ico-sm"><use href="#i-battery"/></svg><span>Eco</span></button>
+            </div>
+            <div style="margin-top:6px;">
+              <button type="button" class="btn btn-toggle active" id="thermalGuardBtn" onclick="toggleThermalGuard()" style="width:100%;justify-content:space-between;" title="Auto Thermal Guard: turns screen off at 40°C and steps down FPS, bitrate, or resolution if the phone overheats">
+                <span style="display:inline-flex;align-items:center;gap:6px;"><svg class="ico ico-sm"><use href="#i-gauge"/></svg><span>Auto Thermal Guard</span></span>
+                <span id="thermalGuardTempLabel" style="font-size:11px;opacity:0.85;">On</span>
+              </button>
+            </div>
           </div>
 
           <div class="card">
             <div class="card-header">
-              <div class="section-title"><svg class="ico ico-sm"><use href="#i-crop"/></svg> Framing &amp; Adjustments</div>
+              <div class="section-title"><svg class="ico ico-sm"><use href="#i-crop"/></svg> Framing</div>
               <button type="button" class="btn btn-ghost btn-sm" onclick="resetStudioFraming()" title="Reset framing &amp; adjustments"><svg class="ico ico-sm"><use href="#i-refresh"/></svg> Reset</button>
-          </div>
+            </div>
 
             <div class="grid-3" style="margin-bottom:12px;">
               <button type="button" class="btn btn-toggle" id="mirrorToggleBtn" onclick="toggleMirror()"><svg class="ico ico-sm"><use href="#i-flip"/></svg> Mirror</button>
               <button type="button" class="btn btn-toggle" id="homeTorchBtn" onclick="toggleTorch()" disabled title="Toggle phone flashlight (available while streaming)"><svg class="ico ico-sm"><use href="#i-zap"/></svg> Flash</button>
               <button type="button" class="btn btn-toggle" id="gridToggleBtn" onclick="toggleGridOverlay()" title="Toggle Rule-of-Thirds grid overlay"><svg class="ico ico-sm"><use href="#i-grid"/></svg> Grid</button>
-          </div>
+            </div>
 
             <div class="field">
               <label class="field-label">
                 <span>Rotation</span>
                 <span class="value-badge" id="rotationValueLabel">0°</span>
               </label>
-              <input type="range" id="rotationSlider" min="0" max="270" step="90" value="0">
-          </div>
+              <input type="hidden" id="rotationSlider" value="0">
+              <div class="seg-row" id="rotationSegRow">
+                <button type="button" class="seg-btn active" data-rot="0" onclick="setRotationDegrees('0')">0°</button>
+                <button type="button" class="seg-btn" data-rot="90" onclick="setRotationDegrees('90')">90°</button>
+                <button type="button" class="seg-btn" data-rot="180" onclick="setRotationDegrees('180')">180°</button>
+                <button type="button" class="seg-btn" data-rot="270" onclick="setRotationDegrees('270')">270°</button>
+              </div>
+            </div>
 
             <div class="field">
               <label class="field-label">
@@ -2605,24 +3168,26 @@
                 <span class="value-badge" id="zoomValueLabel">1.0x</span>
               </label>
               <input type="range" id="zoomSlider" min="1" max="4" step="0.1" value="1">
-          </div>
+            </div>
 
-            <div class="grid-2">
-              <div class="field">
+            <div class="grid-2" style="margin-bottom:10px;">
+              <div class="field" style="margin-bottom:0;">
                 <label class="field-label">
                   <span>Pan X</span>
                   <span class="value-badge" id="panXLabel">0%</span>
                 </label>
                 <input type="range" id="panXSlider" min="-100" max="100" step="2" value="0">
-            </div>
-              <div class="field">
+              </div>
+              <div class="field" style="margin-bottom:0;">
                 <label class="field-label">
                   <span>Pan Y</span>
                   <span class="value-badge" id="panYLabel">0%</span>
                 </label>
                 <input type="range" id="panYSlider" min="-100" max="100" step="2" value="0">
+              </div>
             </div>
-            <div class="field" style="margin-top:8px;">
+
+            <div class="field" style="margin-bottom:0;">
               <label class="field-label">Aspect Ratio</label>
               <div class="preset-pills" id="aspectRatioRow" style="margin-bottom:0;">
                 <button type="button" class="preset-pill active" data-ar="16:9" onclick="setAspectRatio('16:9')">16:9</button>
@@ -2632,381 +3197,270 @@
               </div>
             </div>
           </div>
+
+          <div class="card collapsible collapsed" id="profilesCard">
+            <div class="card-header accordion-trigger" onclick="toggleInspectorCard('profilesCard')">
+              <div class="section-title"><svg class="ico ico-sm"><use href="#i-layers"/></svg> Studio Profiles</div>
+              <div class="accordion-header-right">
+                <button type="button" class="btn btn-ghost btn-sm" onclick="event.stopPropagation(); if(document.getElementById('profilesCard').classList.contains('collapsed')) toggleInspectorCard('profilesCard'); saveStudioProfilePrompt()" title="Save current setup as a named profile"><svg class="ico ico-sm"><use href="#i-plus"/></svg> New</button>
+                <svg class="ico accordion-chevron"><use href="#i-chevron-down"/></svg>
+              </div>
+            </div>
+            <div class="accordion-body">
+              <div class="field-row">
+                <select id="studioProfileSelect" onchange="loadStudioProfile(this.value)">
+                  <option value="">Default Setup</option>
+                </select>
+                <button type="button" class="btn btn-ghost btn-icon" id="deleteProfileBtn" onclick="deleteSelectedStudioProfile()" title="Delete selected profile" disabled><svg class="ico ico-sm"><use href="#i-trash"/></svg></button>
+              </div>
+              <div id="profileSaveRow" class="field-row hidden" style="margin-top:8px;">
+                <input type="text" id="newProfileNameInput" placeholder="Profile name (e.g. Desk Call)">
+                <button type="button" class="btn btn-primary btn-sm" onclick="confirmSaveStudioProfile()">Save</button>
+                <button type="button" class="btn btn-ghost btn-sm" onclick="cancelSaveStudioProfile()"><svg class="ico ico-sm"><use href="#i-close"/></svg></button>
+              </div>
+            </div>
           </div>
         </div>
 
         <div class="panel" id="controls-panel">
-          <div class="card">
-            <div class="card-header">
-              <div class="section-title"><svg class="ico ico-sm"><use href="#i-target"/></svg> Phone Lens &amp; Camera2</div>
+          <div class="card collapsible" id="hwCamera2Card">
+            <div class="card-header accordion-trigger" onclick="toggleInspectorCard('hwCamera2Card')">
+              <div class="section-title"><svg class="ico ico-sm"><use href="#i-target"/></svg> Camera2 Hardware</div>
+              <svg class="ico accordion-chevron"><use href="#i-chevron-down"/></svg>
+            </div>
+            <div class="accordion-body">
+              <div id="hwControlStatus" class="hw-status-pill">
+                Start the camera to enable hardware focus, exposure &amp; HDR controls.
+              </div>
+
+              <div class="field">
+                <label class="field-label">Focus Mode</label>
+                <div class="field-row">
+                  <select id="afModeSelect" disabled>
+                    <option value="continuous">Continuous AF</option>
+                    <option value="auto">Auto (Single)</option>
+                    <option value="manual">Manual</option>
+                  </select>
+                  <button class="btn btn-ghost" id="focusTriggerBtn" onclick="triggerFocus()" disabled title="Run Auto-Focus once"><svg class="ico ico-sm"><use href="#i-target"/></svg> AF</button>
+                </div>
+              </div>
+
+              <div class="grid-2" style="margin-bottom:10px;">
+                <button class="btn btn-ghost" id="focusLockBtn" onclick="toggleFocusLock()" disabled><svg class="ico ico-sm"><use href="#i-unlock"/></svg> Lock AF</button>
+                <button class="btn btn-ghost" id="meteringResetBtn" onclick="resetMetering()" disabled title="Reset tap-to-focus &amp; metering region"><svg class="ico ico-sm"><use href="#i-refresh"/></svg> Reset Area</button>
+              </div>
+
+              <div class="field">
+                <label class="field-label">
+                  <span>Manual Focus Distance</span>
+                  <span class="value-badge" id="focusDistLabel">Auto</span>
+                </label>
+                <input type="range" id="focusDistSlider" min="0" max="10" step="0.1" value="0" disabled>
+              </div>
+
+              <div class="field">
+                <label class="field-label">
+                  <span>Exposure (EV)</span>
+                  <span class="value-badge" id="evValueLabel">0</span>
+                </label>
+                <input type="range" id="evSlider" min="-12" max="12" step="1" value="0" disabled>
+              </div>
+
+              <div class="grid-2" style="margin-bottom:8px;">
+                <button class="btn btn-ghost" id="aeLockBtn" onclick="toggleAeLock()" disabled><svg class="ico ico-sm"><use href="#i-unlock"/></svg> Lock AE</button>
+                <button class="btn btn-ghost" id="awbLockBtn" onclick="toggleAwbLock()" disabled><svg class="ico ico-sm"><use href="#i-unlock"/></svg> Lock WB</button>
+              </div>
+
+              <div class="grid-3">
+                <button class="btn btn-ghost" id="hdrBtn" onclick="toggleHdr()" disabled>HDR: Off</button>
+                <button class="btn btn-ghost" id="stabBtn" onclick="toggleStab()" disabled>Stab: Off</button>
+                <button class="btn btn-ghost" id="torchBtn" onclick="toggleTorch()" disabled><svg class="ico ico-sm"><use href="#i-zap"/></svg> Off</button>
+              </div>
+            </div>
           </div>
 
-            <div id="hwControlStatus" class="hw-status-pill">
-              Start the camera to enable hardware lens, focus, exposure &amp; HDR controls.
+          <div class="card collapsible" id="colorTuningCard">
+            <div class="card-header accordion-trigger" onclick="toggleInspectorCard('colorTuningCard')">
+              <div class="section-title"><svg class="ico ico-sm"><use href="#i-palette"/></svg> Image Tuning</div>
+              <div class="accordion-header-right">
+                <button class="btn btn-ghost btn-sm" id="resetTuningBtn" onclick="event.stopPropagation(); resetImageTuning()"><svg class="ico ico-sm"><use href="#i-refresh"/></svg> Reset</button>
+                <svg class="ico accordion-chevron"><use href="#i-chevron-down"/></svg>
+              </div>
+            </div>
+            <div class="accordion-body">
+              <div id="fxTuningNotice" class="hw-status-pill hidden">
+                Live color tuning requires the Linux FX pipeline (<code>Camio-Raw</code>).
+              </div>
+
+              <div class="preset-pills" id="colorPresetRow">
+                <button type="button" class="preset-pill" data-preset="natural" onclick="applyColorPreset('natural')">Natural</button>
+                <button type="button" class="preset-pill" data-preset="bright" onclick="applyColorPreset('bright')">Bright</button>
+                <button type="button" class="preset-pill" data-preset="warm" onclick="applyColorPreset('warm')">Warm</button>
+                <button type="button" class="preset-pill" data-preset="lowlight" onclick="applyColorPreset('lowlight')">Low Light</button>
+              </div>
+
+              <div class="field">
+                <label class="field-label">
+                  <span>Brightness</span>
+                  <span class="value-badge" id="brightnessLabel">0</span>
+                </label>
+                <input type="range" id="brightnessSlider" min="-50" max="50" step="1" value="0">
+              </div>
+
+              <div class="field">
+                <label class="field-label">
+                  <span>Contrast</span>
+                  <span class="value-badge" id="contrastLabel">1.00x</span>
+                </label>
+                <input type="range" id="contrastSlider" min="0.5" max="2" step="0.05" value="1">
+              </div>
+
+              <div class="field">
+                <label class="field-label">
+                  <span>Saturation</span>
+                  <span class="value-badge" id="saturationLabel">1.00x</span>
+                </label>
+                <input type="range" id="saturationSlider" min="0" max="2" step="0.05" value="1">
+              </div>
+
+              <div class="field">
+                <label class="field-label">
+                  <span>HDR Tone Boost</span>
+                  <span class="value-badge" id="toneBoostLabel">0%</span>
+                </label>
+                <input type="range" id="toneBoostSlider" min="0" max="100" step="5" value="0">
+              </div>
+
+              <div class="grid-2">
+                <div class="field">
+                  <label class="field-label">
+                    <span>Temperature</span>
+                    <span class="value-badge" id="temperatureLabel">0</span>
+                  </label>
+                  <input type="range" id="temperatureSlider" min="-50" max="50" step="1" value="0">
+                </div>
+                <div class="field">
+                  <label class="field-label">
+                    <span>Tint</span>
+                    <span class="value-badge" id="tintLabel">0</span>
+                  </label>
+                  <input type="range" id="tintSlider" min="-50" max="50" step="1" value="0">
+                </div>
+              </div>
+
+              <div class="grid-2">
+                <div class="field" style="margin-bottom:0;">
+                  <label class="field-label">
+                    <span>Gamma</span>
+                    <span class="value-badge" id="gammaLabel">1.00</span>
+                  </label>
+                  <input type="range" id="gammaSlider" min="0.5" max="2" step="0.05" value="1">
+                </div>
+                <div class="field" style="margin-bottom:0;">
+                  <label class="field-label">
+                    <span>Sharpness</span>
+                    <span class="value-badge" id="sharpnessLabel">0%</span>
+                  </label>
+                  <input type="range" id="sharpnessSlider" min="0" max="200" step="5" value="0">
+                </div>
+              </div>
+            </div>
           </div>
 
-            <div class="field">
-              <label class="field-label">Focus Mode</label>
-              <div class="field-row">
-                <select id="afModeSelect" disabled>
-                  <option value="continuous">Continuous AF</option>
-                  <option value="auto">Auto (Single)</option>
-                  <option value="manual">Manual</option>
+          <div class="card collapsible collapsed" id="lutCard">
+            <div class="card-header accordion-trigger" onclick="toggleInspectorCard('lutCard')">
+              <div class="section-title"><svg class="ico ico-sm"><use href="#i-film"/></svg> Cinematic LUTs</div>
+              <svg class="ico accordion-chevron"><use href="#i-chevron-down"/></svg>
+            </div>
+            <div class="accordion-body">
+              <div class="field">
+                <select id="lutSelect" onchange="scheduleLiveEffects()">
+                  <option value="none">None (Original)</option>
+                  <option value="teal_orange">Teal &amp; Orange</option>
+                  <option value="filmic">Filmic Matte</option>
+                  <option value="cool_crisp">Cool Crisp</option>
+                  <option value="bw_noir">B&amp;W Noir</option>
+                  <option value="golden">Golden Hour</option>
                 </select>
-                <button class="btn btn-ghost" id="focusTriggerBtn" onclick="triggerFocus()" disabled title="Run Auto-Focus once"><svg class="ico ico-sm"><use href="#i-target"/></svg> AF</button>
+              </div>
+              <div class="field" style="margin-bottom:0;">
+                <label class="field-label">
+                  <span>LUT Intensity</span>
+                  <span class="value-badge" id="lutStrengthLabel">100%</span>
+                </label>
+                <input type="range" id="lutStrengthSlider" min="0" max="100" step="5" value="100">
+              </div>
             </div>
           </div>
 
-            <div class="grid-2">
-              <button class="btn btn-ghost" id="focusLockBtn" onclick="toggleFocusLock()" disabled><svg class="ico ico-sm"><use href="#i-unlock"/></svg> Lock AF</button>
-              <button class="btn btn-ghost" id="meteringResetBtn" onclick="resetMetering()" disabled title="Reset tap-to-focus &amp; metering region"><svg class="ico ico-sm"><use href="#i-refresh"/></svg> Reset Area</button>
-          </div>
-
-            <div class="field">
-              <label class="field-label">
-                <span>Manual Focus Distance</span>
-                <span class="value-badge" id="focusDistLabel">Auto</span>
-              </label>
-              <input type="range" id="focusDistSlider" min="0" max="10" step="0.1" value="0" disabled>
-          </div>
-
-            <div class="field">
-              <label class="field-label">
-                <span>Exposure (EV)</span>
-                <span class="value-badge" id="evValueLabel">0</span>
-              </label>
-              <input type="range" id="evSlider" min="-12" max="12" step="1" value="0" disabled>
-          </div>
-
-            <div class="grid-2">
-              <button class="btn btn-ghost" id="aeLockBtn" onclick="toggleAeLock()" disabled><svg class="ico ico-sm"><use href="#i-unlock"/></svg> Lock AE</button>
-              <button class="btn btn-ghost" id="awbLockBtn" onclick="toggleAwbLock()" disabled><svg class="ico ico-sm"><use href="#i-unlock"/></svg> Lock WB</button>
-          </div>
-
-            <div class="grid-3">
-              <button class="btn btn-ghost" id="hdrBtn" onclick="toggleHdr()" disabled>HDR: Off</button>
-              <button class="btn btn-ghost" id="stabBtn" onclick="toggleStab()" disabled>Stab: Off</button>
-              <button class="btn btn-ghost" id="torchBtn" onclick="toggleTorch()" disabled><svg class="ico ico-sm"><use href="#i-zap"/></svg> Off</button>
-          </div>
-          </div>
-
-          <div class="card">
-            <div class="card-header">
-              <div class="section-title"><svg class="ico ico-sm"><use href="#i-palette"/></svg> PC Image Tuning</div>
-              <button class="btn btn-ghost btn-sm" id="resetTuningBtn" onclick="resetImageTuning()"><svg class="ico ico-sm"><use href="#i-refresh"/></svg> Reset</button>
-          </div>
-
-            <div id="fxTuningNotice" class="hw-status-pill hidden">
-              Live color tuning requires the Linux FX pipeline (<code>PopDroidCam-Raw</code>).
-          </div>
-
-            <div class="preset-pills" id="colorPresetRow">
-              <button type="button" class="preset-pill" data-preset="natural" onclick="applyColorPreset('natural')">Natural</button>
-              <button type="button" class="preset-pill" data-preset="bright" onclick="applyColorPreset('bright')">Bright</button>
-              <button type="button" class="preset-pill" data-preset="warm" onclick="applyColorPreset('warm')">Warm</button>
-              <button type="button" class="preset-pill" data-preset="lowlight" onclick="applyColorPreset('lowlight')">Low Light</button>
-          </div>
-
-            <div class="field">
-              <label class="field-label">
-                <span>Brightness</span>
-                <span class="value-badge" id="brightnessLabel">0</span>
-              </label>
-              <input type="range" id="brightnessSlider" min="-50" max="50" step="1" value="0">
-          </div>
-
-            <div class="field">
-              <label class="field-label">
-                <span>Contrast</span>
-                <span class="value-badge" id="contrastLabel">1.00x</span>
-              </label>
-              <input type="range" id="contrastSlider" min="0.5" max="2" step="0.05" value="1">
-          </div>
-
-            <div class="field">
-              <label class="field-label">
-                <span>Saturation</span>
-                <span class="value-badge" id="saturationLabel">1.00x</span>
-              </label>
-              <input type="range" id="saturationSlider" min="0" max="2" step="0.05" value="1">
-          </div>
-
-            <div class="field">
-              <label class="field-label">
-                <span>HDR Tone Boost</span>
-                <span class="value-badge" id="toneBoostLabel">0%</span>
-              </label>
-              <input type="range" id="toneBoostSlider" min="0" max="100" step="5" value="0">
-          </div>
-
-            <div class="grid-2">
+          <div class="card collapsible collapsed" id="portraitCard">
+            <div class="card-header accordion-trigger" onclick="toggleInspectorCard('portraitCard')">
+              <div class="section-title"><svg class="ico ico-sm"><use href="#i-aperture"/></svg> Portrait &amp; Spotlight</div>
+              <div class="accordion-header-right">
+                <button type="button" class="btn btn-toggle btn-sm" id="autoFrameBtn" onclick="event.stopPropagation(); toggleAutoFraming()"><svg class="ico ico-sm"><use href="#i-scan"/></svg> Auto-Frame: Off</button>
+                <svg class="ico accordion-chevron"><use href="#i-chevron-down"/></svg>
+              </div>
+            </div>
+            <div class="accordion-body">
               <div class="field">
                 <label class="field-label">
-                  <span>Temperature</span>
-                  <span class="value-badge" id="temperatureLabel">0</span>
+                  <span>Portrait Bokeh Blur</span>
+                  <span class="value-badge" id="bokehLabel">0%</span>
                 </label>
-                <input type="range" id="temperatureSlider" min="-50" max="50" step="1" value="0">
-            </div>
-              <div class="field">
+                <input type="range" id="bokehSlider" min="0" max="100" step="5" value="0">
+              </div>
+              <div class="field" style="margin-bottom:0;">
                 <label class="field-label">
-                  <span>Tint</span>
-                  <span class="value-badge" id="tintLabel">0</span>
+                  <span>Spotlight Face Lift</span>
+                  <span class="value-badge" id="spotlightLabel">0%</span>
                 </label>
-                <input type="range" id="tintSlider" min="-50" max="50" step="1" value="0">
+                <input type="range" id="spotlightSlider" min="0" max="100" step="5" value="0">
+              </div>
             </div>
           </div>
 
-            <div class="grid-2">
-              <div class="field">
-                <label class="field-label">
-                  <span>Gamma</span>
-                  <span class="value-badge" id="gammaLabel">1.00</span>
-                </label>
-                <input type="range" id="gammaSlider" min="0.5" max="2" step="0.05" value="1">
-            </div>
-              <div class="field">
-                <label class="field-label">
-                  <span>Sharpness</span>
-                  <span class="value-badge" id="sharpnessLabel">0%</span>
-                </label>
-                <input type="range" id="sharpnessSlider" min="0" max="200" step="5" value="0">
-            </div>
-          </div>
-          </div>
-
-          <div class="card">
-            <div class="card-header">
-              <div class="section-title"><svg class="ico ico-sm"><use href="#i-film"/></svg> Cinematic LUTs &amp; Filters</div>
-          </div>
-            <div class="field">
-              <select id="lutSelect" onchange="scheduleLiveEffects()">
-                <option value="none">None (Original)</option>
-                <option value="teal_orange">Teal &amp; Orange</option>
-                <option value="filmic">Filmic Matte</option>
-                <option value="cool_crisp">Cool Crisp</option>
-                <option value="bw_noir">B&amp;W Noir</option>
-                <option value="golden">Golden Hour</option>
-              </select>
-          </div>
-            <div class="field">
-              <label class="field-label">
-                <span>LUT Intensity</span>
-                <span class="value-badge" id="lutStrengthLabel">100%</span>
-              </label>
-              <input type="range" id="lutStrengthSlider" min="0" max="100" step="5" value="100">
-          </div>
-          </div>
-
-          <div class="card">
-            <div class="card-header">
-              <div class="section-title"><svg class="ico ico-sm"><use href="#i-aperture"/></svg> Portrait, Spotlight &amp; Framing</div>
-              <button type="button" class="btn btn-toggle btn-sm" id="autoFrameBtn" onclick="toggleAutoFraming()"><svg class="ico ico-sm"><use href="#i-scan"/></svg> Auto-Frame: Off</button>
-          </div>
-            <div class="field">
-              <label class="field-label">
-                <span>Portrait Bokeh Blur</span>
-                <span class="value-badge" id="bokehLabel">0%</span>
-              </label>
-              <input type="range" id="bokehSlider" min="0" max="100" step="5" value="0">
-          </div>
-            <div class="field">
-              <label class="field-label">
-                <span>Spotlight Face Lift</span>
-                <span class="value-badge" id="spotlightLabel">0%</span>
-              </label>
-              <input type="range" id="spotlightSlider" min="0" max="100" step="5" value="0">
-          </div>
-          </div>
-
-          <div class="card">
-            <div class="card-header">
+          <div class="card collapsible collapsed" id="overlayCard">
+            <div class="card-header accordion-trigger" onclick="toggleInspectorCard('overlayCard')">
               <div class="section-title"><svg class="ico ico-sm"><use href="#i-tag"/></svg> Overlays &amp; Lower-Thirds</div>
-          </div>
-            <div class="field">
-              <label class="field-label">Overlay Style</label>
-              <select id="overlayModeSelect" onchange="scheduleLiveEffects()">
-                <option value="none">None</option>
-                <option value="lower_third">Lower-Third Name Badge</option>
-                <option value="frame">Studio Border Frame</option>
-              </select>
-          </div>
-            <div class="field">
-              <label class="field-label">Lower-Third Text</label>
-              <input type="text" id="overlayTextInput" maxlength="48" placeholder="Your Name - Role" oninput="scheduleLiveEffects()">
-          </div>
+              <svg class="ico accordion-chevron"><use href="#i-chevron-down"/></svg>
+            </div>
+            <div class="accordion-body">
+              <div class="field">
+                <label class="field-label">Overlay Style</label>
+                <select id="overlayModeSelect" onchange="scheduleLiveEffects()">
+                  <option value="none">None</option>
+                  <option value="lower_third">Lower-Third Name Badge</option>
+                  <option value="frame">Studio Border Frame</option>
+                </select>
+              </div>
+              <div class="field" style="margin-bottom:0;">
+                <label class="field-label">Lower-Third Text</label>
+                <input type="text" id="overlayTextInput" maxlength="48" placeholder="Your Name - Role" oninput="scheduleLiveEffects()">
+              </div>
+            </div>
           </div>
 
-          <div class="card">
-            <div class="card-header">
+          <div class="card collapsible" id="histogramCard">
+            <div class="card-header accordion-trigger" onclick="toggleInspectorCard('histogramCard')">
               <div class="section-title"><svg class="ico ico-sm"><use href="#i-barchart"/></svg> Exposure Histogram</div>
-              <span class="value-badge" id="histogramClipBadge">Balanced</span>
-            </div>
-            <div class="histogram-wrap">
-              <canvas id="lumaHistogramCanvas" class="histogram-canvas" width="256" height="56"></canvas>
-            </div>
-            <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--text-tertiary);margin-top:4px;">
-              <span>Shadows</span>
-              <span>Midtones</span>
-              <span>Highlights</span>
-            </div>
-          </div>
-
-          <div class="card">
-            <div class="card-header">
-              <div class="section-title"><svg class="ico ico-sm"><use href="#i-record"/></svg> Recording Settings</div>
-            </div>
-            <div class="grid-2" style="margin-bottom:8px;">
-              <div class="field" style="margin-bottom:0;">
-                <label class="field-label">Format</label>
-                <select id="recFormatSelect" onchange="saveRecordingSettings()">
-                  <option value="mp4">MP4 (.mp4)</option>
-                  <option value="mkv">MKV (.mkv)</option>
-                  <option value="webm">WebM (.webm)</option>
-                </select>
-              </div>
-              <div class="field" style="margin-bottom:0;">
-                <label class="field-label">Resolution</label>
-                <select id="recResolutionSelect" onchange="saveRecordingSettings()">
-                  <option value="source">Match Stream</option>
-                  <option value="1080">1080p</option>
-                  <option value="720">720p</option>
-                  <option value="480">480p</option>
-                </select>
+              <div class="accordion-header-right">
+                <span class="value-badge" id="histogramClipBadge">Balanced</span>
+                <svg class="ico accordion-chevron"><use href="#i-chevron-down"/></svg>
               </div>
             </div>
-            <div class="field" style="margin-bottom:0;">
-              <label class="field-label">Bitrate</label>
-              <select id="recBitrateSelect" onchange="saveRecordingSettings()">
-                <option value="4000000">4 Mbps (Compact)</option>
-                <option value="8000000" selected>8 Mbps (Standard)</option>
-                <option value="16000000">16 Mbps (High)</option>
-                <option value="24000000">24 Mbps (Studio)</option>
-              </select>
+            <div class="accordion-body">
+              <div class="histogram-wrap">
+                <canvas id="lumaHistogramCanvas" class="histogram-canvas" width="256" height="56"></canvas>
+              </div>
+              <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--text-tertiary);margin-top:4px;">
+                <span>Shadows</span>
+                <span>Midtones</span>
+                <span>Highlights</span>
+              </div>
             </div>
-          </div>
-
-          <div class="card">
-            <div class="card-header">
-              <div class="section-title"><svg class="ico ico-sm"><use href="#i-keyboard"/></svg> Keyboard Shortcuts</div>
-          </div>
-            <div class="shortcut-list">
-              <div class="shortcut-row"><span>Start / Stop Camera</span><kbd>Space</kbd></div>
-              <div class="shortcut-row"><span>Toggle Mirror</span><kbd>M</kbd></div>
-              <div class="shortcut-row"><span>Toggle Flashlight</span><kbd>F</kbd></div>
-              <div class="shortcut-row"><span>Rotate 90°</span><kbd>R</kbd></div>
-              <div class="shortcut-row"><span>Take Snapshot</span><kbd>S</kbd></div>
-              <div class="shortcut-row"><span>Reset Focus / Metering</span><kbd>Esc</kbd></div>
-          </div>
-          </div>
-
-          <div class="card">
-            <div class="card-header">
-              <div class="section-title"><svg class="ico ico-sm"><use href="#i-help"/></svg> Phone Setup Guide</div>
-          </div>
-            <p style="font-size:12px;color:var(--text-dim);line-height:1.45;margin-bottom:10px;">
-              Step-by-step animated walkthrough for Developer Mode, USB Debugging, and Wired or Wireless setup.
-            </p>
-            <button type="button" class="btn btn-ghost" onclick="openSetupGuide(0)" style="width:100%;"><svg class="ico ico-sm"><use href="#i-smartphone"/></svg> Open Setup Guide</button>
           </div>
 
           <div class="message" id="controlsMessage"></div>
-        </div>
-
-        <div class="panel" id="connect-panel">
-          <div id="connectUsbStatusBanner" class="status-banner success hidden" style="margin-top:0;margin-bottom:12px;"></div>
-
-          <div class="card">
-            <div class="card-header">
-              <div class="section-title"><svg class="ico ico-sm"><use href="#i-link"/></svg> Pair Device</div>
-          </div>
-
-            <div class="segmented">
-              <button class="btn btn-ghost" id="pairModeQrBtn" onclick="switchPairMode('qr')"><svg class="ico ico-sm"><use href="#i-qr"/></svg> QR Code</button>
-              <button class="btn btn-primary" id="pairModeCodeBtn" onclick="switchPairMode('code')"><svg class="ico ico-sm"><use href="#i-hash"/></svg> Pairing Code</button>
-          </div>
-
-            <div id="pairQrBox" class="hidden">
-              <div class="qr-box-inner">
-                <div class="qr-frame">
-                  <img id="qrCodeImg" width="160" height="160" alt="ADB QR Code" style="display:none;border-radius:4px;">
-                  <span id="qrLoadingText" style="color:#52525b;font-size:12px;">Generating QR...</span>
-              </div>
-                <div id="qrStatusText" class="qr-instructions">
-                  Scan with Phone → Developer options → Wireless debugging → Pair device with QR code
-              </div>
-                <div class="grid-2" style="width:100%;">
-                  <button class="btn btn-ghost" onclick="startQrPairingFlow()"><svg class="ico ico-sm"><use href="#i-refresh"/></svg> New QR</button>
-                  <button class="btn btn-ghost" onclick="switchPairMode('code')">Cancel</button>
-              </div>
-            </div>
-          </div>
-
-            <div id="pairCodeBox">
-              <div class="field-row" style="margin-bottom: 12px;">
-                <div class="field" style="flex: 2; margin-bottom: 0;">
-                  <label class="field-label">IP Address</label>
-                  <input type="text" id="pairIp" placeholder="192.168.1.100">
-              </div>
-                <div class="field" style="flex: 1; margin-bottom: 0;">
-                  <label class="field-label">Port</label>
-                  <input type="text" id="pairPort" placeholder="37123">
-              </div>
-            </div>
-              <div class="field">
-                <label class="field-label">Pairing Code</label>
-                <input type="text" id="pairCode" placeholder="123456">
-            </div>
-              <button class="btn btn-primary" id="pairBtn" onclick="pairDevice()" style="width: 100%;">Pair Device</button>
-          </div>
-          </div>
-
-          <div class="card" id="wirelessConnectCard">
-            <div class="card-header">
-              <div class="section-title"><svg class="ico ico-sm"><use href="#i-wifi"/></svg> Wireless Connect</div>
-          </div>
-
-            <div id="savedConnectCard" class="quick-connect-card in-connect hidden">
-              <div class="quick-connect-header">
-                <div class="quick-connect-meta">
-                  <div class="quick-connect-label" id="savedConnectLabel">Last Connection</div>
-                  <div class="quick-connect-target" id="savedConnectTarget">192.168.1.100:5555</div>
-                  <div class="quick-connect-sub" id="savedConnectSub">Ready to connect</div>
-              </div>
-                <button class="btn btn-ghost btn-sm" id="editSavedConnectBtn" onclick="toggleManualConnect(true)">Edit</button>
-            </div>
-              <button class="btn btn-primary" id="savedConnectBtn" onclick="connectSavedDevice()" style="width:100%;"><svg class="ico ico-sm"><use href="#i-wifi"/></svg> Connect</button>
-          </div>
-
-            <div id="manualConnectBox">
-              <div class="field-row" style="margin-bottom: 12px;">
-                <div class="field" style="flex: 2; margin-bottom: 0;">
-                  <label class="field-label">IP Address</label>
-                  <input type="text" id="connectIp" placeholder="192.168.1.100">
-              </div>
-                <div class="field" style="flex: 1; margin-bottom: 0;">
-                  <label class="field-label">Port</label>
-                  <input type="text" id="connectPort" placeholder="5555">
-              </div>
-            </div>
-              <div class="field-row">
-                <button class="btn btn-primary" id="connectBtn" onclick="connectDevice()" style="flex:1;">Connect</button>
-                <button class="btn btn-ghost hidden" id="cancelEditConnectBtn" onclick="toggleManualConnect(false)">Cancel</button>
-            </div>
-          </div>
-          </div>
-
-          <div class="grid-2">
-            <button class="btn btn-ghost" id="disconnectBtn" onclick="disconnectDevices()">Disconnect All</button>
-            <button class="btn btn-ghost btn-ghost-danger" id="endDebuggingBtn" onclick="endDebuggingSession()">End ADB Session</button>
-          </div>
-          <button type="button" class="btn btn-ghost" onclick="openSetupGuide(3)" style="width:100%;margin-top:8px;"><svg class="ico ico-sm"><use href="#i-help"/></svg> View Phone Connection Guide</button>
-
-          <label class="toggle-item" style="margin-top:10px;">
-            <span class="toggle-label"><svg class="ico ico-sm"><use href="#i-zap"/></svg> Auto-start stream on plug-in</span>
-            <input type="checkbox" id="autoStartConnectCheck" onchange="saveAutoStartPref()">
-          </label>
-
-          <div class="message" id="connectMessage"></div>
         </div>
       </div>
 
@@ -3014,6 +3468,423 @@
         <div class="message" id="cameraMessage"></div>
       </div>
     </aside>
+
+    <!-- Dedicated Connections & Methods Hub -->
+    <section class="studio-page-view hidden" id="connectionsView" aria-label="Connections and Pairing">
+      <div class="page-view-header">
+        <div class="page-view-title-group">
+          <h2><svg class="ico ico-lg" style="color:var(--accent-bright)"><use href="#i-link"/></svg> Connections</h2>
+          <p>Manage paired Android phones and choose how to connect over USB or Wi-Fi.</p>
+        </div>
+        <div class="page-view-header-actions">
+          <button type="button" class="btn btn-ghost btn-sm" onclick="refreshDevices()"><svg class="ico ico-sm"><use href="#i-refresh"/></svg> Refresh</button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="switchTopNav('camera')"><svg class="ico ico-sm"><use href="#i-camera"/></svg> Back to Studio</button>
+        </div>
+      </div>
+
+      <div class="page-view-scroll">
+        <div class="page-view-inner">
+          <div id="connectUsbStatusBanner" class="status-banner success hidden" style="margin:0;"></div>
+
+          <div>
+            <div class="page-section-label">
+              <span>Connected Devices</span>
+              <span id="connDeviceCountLabel" style="text-transform:none;letter-spacing:0;">0 devices</span>
+            </div>
+            <div id="connActiveDevicesList" class="conn-device-grid">
+              <div class="conn-empty-card">
+                <svg class="ico ico-lg" style="color:var(--text-muted)"><use href="#i-smartphone"/></svg>
+                <div>No devices connected yet. Plug in via USB or pair wirelessly using one of the methods below.</div>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div class="page-section-label">
+              <span>Connection Methods</span>
+            </div>
+            <div class="conn-methods-grid">
+              <!-- Method 1: USB Wired -->
+              <div class="conn-method-card">
+                <div class="conn-method-header">
+                  <div class="conn-method-title">
+                    <div class="conn-method-badge usb"><svg class="ico"><use href="#i-usb"/></svg></div>
+                    <div>
+                      <h3>USB Cable</h3>
+                      <p>Lowest latency &amp; charges your phone while streaming</p>
+                    </div>
+                  </div>
+                  <span class="conn-recommended-tag">Recommended</span>
+                </div>
+                <ul class="conn-checklist">
+                  <li><span class="conn-step-num">1</span><span>Enable <strong>Developer options</strong> on Android (tap Build Number 7 times).</span></li>
+                  <li><span class="conn-step-num">2</span><span>Turn on <strong>USB debugging</strong> inside Developer options.</span></li>
+                  <li><span class="conn-step-num">3</span><span>Plug in a data-capable USB cable and tap <strong>Allow</strong> on the phone prompt.</span></li>
+                </ul>
+                <button type="button" class="btn btn-ghost" onclick="openSetupGuide(1)" style="width:100%;margin-top:auto;"><svg class="ico ico-sm"><use href="#i-help"/></svg> Interactive USB Setup Guide</button>
+              </div>
+
+              <!-- Method 2: Wi-Fi Pair (QR or 6-Digit Code) -->
+              <div class="conn-method-card">
+                <div class="conn-method-header">
+                  <div class="conn-method-title">
+                    <div class="conn-method-badge wifi"><svg class="ico"><use href="#i-qr"/></svg></div>
+                    <div>
+                      <h3>Wireless Pairing (Android 11+)</h3>
+                      <p>First-time pairing over the same local Wi-Fi network</p>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="segmented">
+                  <button class="btn btn-ghost" id="pairModeQrBtn" onclick="switchPairMode('qr')"><svg class="ico ico-sm"><use href="#i-qr"/></svg> QR Code</button>
+                  <button class="btn btn-primary" id="pairModeCodeBtn" onclick="switchPairMode('code')"><svg class="ico ico-sm"><use href="#i-hash"/></svg> Pairing Code</button>
+                </div>
+
+                <div id="pairQrBox" class="hidden">
+                  <div class="qr-box-inner">
+                    <div class="qr-frame">
+                      <img id="qrCodeImg" width="160" height="160" alt="ADB QR Code" style="display:none;border-radius:4px;">
+                      <span id="qrLoadingText" style="color:#52525b;font-size:12px;">Generating QR...</span>
+                    </div>
+                    <div id="qrStatusText" class="qr-instructions">
+                      Scan with Phone → Developer options → Wireless debugging → Pair device with QR code
+                    </div>
+                    <div class="grid-2" style="width:100%;">
+                      <button class="btn btn-ghost" onclick="startQrPairingFlow()"><svg class="ico ico-sm"><use href="#i-refresh"/></svg> New QR</button>
+                      <button class="btn btn-ghost" onclick="switchPairMode('code')">Cancel</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div id="pairCodeBox">
+                  <div class="field-row" style="margin-bottom:10px;">
+                    <div class="field" style="flex:2;margin-bottom:0;">
+                      <label class="field-label">IP Address</label>
+                      <input type="text" id="pairIp" placeholder="192.168.1.100">
+                    </div>
+                    <div class="field" style="flex:1;margin-bottom:0;">
+                      <label class="field-label">Pairing Port</label>
+                      <input type="text" id="pairPort" placeholder="37123">
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label class="field-label">6-Digit Pairing Code</label>
+                    <input type="text" id="pairCode" placeholder="123456">
+                  </div>
+                  <button class="btn btn-primary" id="pairBtn" onclick="pairDevice()" style="width:100%;">Pair Device</button>
+                </div>
+              </div>
+
+              <!-- Method 3: Direct Wi-Fi Connect (Already Paired) -->
+              <div class="conn-method-card" id="wirelessConnectCard" style="grid-column: 1 / -1;">
+                <div class="conn-method-header">
+                  <div class="conn-method-title">
+                    <div class="conn-method-badge"><svg class="ico"><use href="#i-wifi"/></svg></div>
+                    <div>
+                      <h3>Direct Wi-Fi Connect</h3>
+                      <p>Reconnect an already-paired phone using its Wireless Debugging IP &amp; port</p>
+                    </div>
+                  </div>
+                </div>
+
+                <div id="savedConnectCard" class="quick-connect-card in-connect hidden">
+                  <div class="quick-connect-header">
+                    <div class="quick-connect-meta">
+                      <div class="quick-connect-label" id="savedConnectLabel">Last Connection</div>
+                      <div class="quick-connect-target" id="savedConnectTarget">192.168.1.100:5555</div>
+                      <div class="quick-connect-sub" id="savedConnectSub">Ready to connect</div>
+                    </div>
+                    <button class="btn btn-ghost btn-sm" id="editSavedConnectBtn" onclick="toggleManualConnect(true)">Edit</button>
+                  </div>
+                  <button class="btn btn-primary" id="savedConnectBtn" onclick="connectSavedDevice()" style="width:100%;"><svg class="ico ico-sm"><use href="#i-wifi"/></svg> Connect</button>
+                </div>
+
+                <div id="manualConnectBox">
+                  <div style="display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;">
+                    <div class="field" style="flex:2;min-width:180px;margin-bottom:0;">
+                      <label class="field-label">IP Address</label>
+                      <input type="text" id="connectIp" placeholder="192.168.1.100">
+                    </div>
+                    <div class="field" style="flex:1;min-width:110px;margin-bottom:0;">
+                      <label class="field-label">Port</label>
+                      <input type="text" id="connectPort" placeholder="5555">
+                    </div>
+                    <div style="display:flex;gap:8px;flex-shrink:0;">
+                      <button class="btn btn-primary" id="connectBtn" onclick="connectDevice()">Connect</button>
+                      <button class="btn btn-ghost hidden" id="cancelEditConnectBtn" onclick="toggleManualConnect(false)">Cancel</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div class="page-section-label"><span>Session &amp; Troubleshooting</span></div>
+            <div class="conn-session-bar">
+              <div>
+                <div style="font-size:13px;font-weight:600;color:var(--text);">ADB Connection Session</div>
+                <div style="font-size:11.5px;color:var(--text-dim);margin-top:2px;">Disconnect wireless devices or reset the ADB daemon if a phone stops responding.</div>
+              </div>
+              <div class="conn-session-actions">
+                <button type="button" class="btn btn-ghost" onclick="openSetupGuide(3)"><svg class="ico ico-sm"><use href="#i-help"/></svg> Setup Guide</button>
+                <button type="button" class="btn btn-ghost" id="disconnectBtn" onclick="disconnectDevices()">Disconnect All</button>
+                <button type="button" class="btn btn-ghost btn-ghost-danger" id="endDebuggingBtn" onclick="endDebuggingSession()">End ADB Session</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="message" id="connectMessage"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Dedicated App Settings View -->
+    <section class="studio-page-view hidden" id="settingsView" aria-label="Application Settings">
+      <div class="page-view-header">
+        <div class="page-view-title-group">
+          <h2><svg class="ico ico-lg" style="color:var(--accent-bright)"><use href="#i-settings"/></svg> Settings</h2>
+          <p>Configure application preferences, recording defaults, virtual camera output, and diagnostics.</p>
+        </div>
+        <div class="page-view-header-actions">
+          <button type="button" class="btn btn-primary btn-sm" onclick="switchTopNav('camera')"><svg class="ico ico-sm"><use href="#i-camera"/></svg> Done</button>
+        </div>
+      </div>
+
+      <div class="settings-shell">
+        <nav class="settings-nav" aria-label="Settings categories">
+          <div class="settings-nav-label">Application</div>
+          <button type="button" class="settings-nav-btn active" data-settings-pane="general" onclick="switchSettingsPane('general')"><svg class="ico ico-sm"><use href="#i-sliders"/></svg> General</button>
+          <button type="button" class="settings-nav-btn" data-settings-pane="recording" onclick="switchSettingsPane('recording')"><svg class="ico ico-sm"><use href="#i-record"/></svg> Recording</button>
+          <button type="button" class="settings-nav-btn" data-settings-pane="output" onclick="switchSettingsPane('output')"><svg class="ico ico-sm"><use href="#i-monitor"/></svg> Output &amp; Camera</button>
+          <div class="settings-nav-label">Reference</div>
+          <button type="button" class="settings-nav-btn" data-settings-pane="shortcuts" onclick="switchSettingsPane('shortcuts')"><svg class="ico ico-sm"><use href="#i-keyboard"/></svg> Shortcuts</button>
+          <button type="button" class="settings-nav-btn" data-settings-pane="diagnostics" onclick="switchSettingsPane('diagnostics')"><svg class="ico ico-sm"><use href="#i-info"/></svg> Diagnostics &amp; About</button>
+        </nav>
+
+        <div class="settings-content">
+          <div class="settings-content-inner">
+            <!-- General -->
+            <div class="settings-pane active" id="settings-pane-general">
+              <div class="settings-pane-header">
+                <h3>General</h3>
+                <p>Appearance, startup behavior, and automated connection preferences.</p>
+              </div>
+              <div class="settings-group">
+                <div class="settings-row">
+                  <div class="settings-row-meta">
+                    <div class="settings-row-title">Appearance Theme</div>
+                    <div class="settings-row-desc">Choose between Studio Dark and crisp Light mode.</div>
+                  </div>
+                  <div class="settings-row-ctrl">
+                    <div class="seg-row" style="grid-template-columns:repeat(2,1fr);width:150px;">
+                      <button type="button" class="seg-btn active" id="settingsThemeDarkBtn" onclick="setAppTheme('dark')">Dark</button>
+                      <button type="button" class="seg-btn" id="settingsThemeLightBtn" onclick="setAppTheme('light')">Light</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="settings-row">
+                  <div class="settings-row-meta">
+                    <div class="settings-row-title">Auto-start stream on plug-in</div>
+                    <div class="settings-row-desc">Automatically begin streaming when an authorized Android phone is detected.</div>
+                  </div>
+                  <div class="settings-row-ctrl">
+                    <label class="settings-switch">
+                      <input type="checkbox" id="autoStartConnectCheck" onchange="saveAutoStartPref()">
+                      <span class="settings-switch-track"></span>
+                    </label>
+                  </div>
+                </div>
+                <div class="settings-row">
+                  <div class="settings-row-meta">
+                    <div class="settings-row-title">Show Setup Guide on startup</div>
+                    <div class="settings-row-desc">Display the interactive phone walkthrough automatically when Camio launches.</div>
+                  </div>
+                  <div class="settings-row-ctrl">
+                    <label class="settings-switch">
+                      <input type="checkbox" id="settingsShowGuideOnStartupCheck" onchange="saveShowGuideOnStartupPref(this.checked)">
+                      <span class="settings-switch-track"></span>
+                    </label>
+                  </div>
+                </div>
+                <div class="settings-row">
+                  <div class="settings-row-meta">
+                    <div class="settings-row-title">First-Time Setup Guide</div>
+                    <div class="settings-row-desc">Review Developer Mode, USB Debugging, and Wireless pairing steps.</div>
+                  </div>
+                  <div class="settings-row-ctrl">
+                    <button type="button" class="btn btn-ghost btn-sm" onclick="openSetupGuide(0)"><svg class="ico ico-sm"><use href="#i-help"/></svg> Open Guide</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Recording -->
+            <div class="settings-pane" id="settings-pane-recording">
+              <div class="settings-pane-header">
+                <h3>Recording</h3>
+                <p>Default video container, resolution, and bitrate when capturing to <code>Videos/Camio</code>.</p>
+              </div>
+              <div class="settings-group">
+                <div class="settings-row">
+                  <div class="settings-row-meta">
+                    <div class="settings-row-title">Video Format</div>
+                    <div class="settings-row-desc">Container format for saved recordings.</div>
+                  </div>
+                  <div class="settings-row-ctrl">
+                    <select id="recFormatSelect" onchange="saveRecordingSettings()">
+                      <option value="mp4">MP4 (.mp4)</option>
+                      <option value="mkv">MKV (.mkv)</option>
+                      <option value="webm">WebM (.webm)</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="settings-row">
+                  <div class="settings-row-meta">
+                    <div class="settings-row-title">Recording Resolution</div>
+                    <div class="settings-row-desc">Choose whether to match the live stream or scale output.</div>
+                  </div>
+                  <div class="settings-row-ctrl">
+                    <select id="recResolutionSelect" onchange="saveRecordingSettings()">
+                      <option value="source">Match Stream</option>
+                      <option value="1080">1080p</option>
+                      <option value="720">720p</option>
+                      <option value="480">480p</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="settings-row">
+                  <div class="settings-row-meta">
+                    <div class="settings-row-title">Video Bitrate</div>
+                    <div class="settings-row-desc">Higher bitrates preserve more detail at larger file sizes.</div>
+                  </div>
+                  <div class="settings-row-ctrl">
+                    <select id="recBitrateSelect" onchange="saveRecordingSettings()">
+                      <option value="4000000">4 Mbps (Compact)</option>
+                      <option value="8000000">8 Mbps (Standard)</option>
+                      <option value="16000000" selected>16 Mbps (High)</option>
+                      <option value="24000000">24 Mbps (Studio)</option>
+                      <option value="32000000">32 Mbps (Ultra)</option>
+                      <option value="50000000">50 Mbps (Max Quality)</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Output & Camera -->
+            <div class="settings-pane" id="settings-pane-output">
+              <div class="settings-pane-header">
+                <h3>Output &amp; Camera</h3>
+                <p>Virtual camera pipeline status and quick actions for your studio workspace.</p>
+              </div>
+              <div class="settings-group">
+                <div class="settings-row">
+                  <div class="settings-row-meta">
+                    <div class="settings-row-title">Virtual Camera Output</div>
+                    <div class="settings-row-desc" id="settingsOutputDesc">Detecting platform video output pipeline...</div>
+                  </div>
+                  <div class="settings-row-ctrl">
+                    <span class="conn-pill usb" id="settingsOutputPill">Ready</span>
+                  </div>
+                </div>
+                <div class="settings-row">
+                  <div class="settings-row-meta">
+                    <div class="settings-row-title">Compact In-Call Mini Mode</div>
+                    <div class="settings-row-desc">Collapse the studio window into a compact floating preview for active calls.</div>
+                  </div>
+                  <div class="settings-row-ctrl">
+                    <button type="button" class="btn btn-ghost btn-sm" onclick="switchTopNav('camera'); toggleMiniMode();"><svg class="ico ico-sm"><use href="#i-minimize"/></svg> Toggle Mini Mode</button>
+                  </div>
+                </div>
+                <div class="settings-row">
+                  <div class="settings-row-meta">
+                    <div class="settings-row-title">Reset Camera Framing &amp; Tuning</div>
+                    <div class="settings-row-desc">Restore zoom, rotation, pan, color sliders, and LUTs to defaults.</div>
+                  </div>
+                  <div class="settings-row-ctrl">
+                    <button type="button" class="btn btn-ghost btn-sm" onclick="resetStudioFraming(); resetImageTuning();"><svg class="ico ico-sm"><use href="#i-refresh"/></svg> Reset Defaults</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Shortcuts -->
+            <div class="settings-pane" id="settings-pane-shortcuts">
+              <div class="settings-pane-header">
+                <h3>Keyboard Shortcuts</h3>
+                <p>Speed up your workflow during live calls and recordings.</p>
+              </div>
+              <div class="settings-group" style="padding:14px 18px;">
+                <div class="shortcut-list">
+                  <div class="shortcut-row"><span>Start / Stop Camera</span><kbd>Space</kbd></div>
+                  <div class="shortcut-row"><span>Toggle Mirror</span><kbd>M</kbd></div>
+                  <div class="shortcut-row"><span>Toggle Flashlight</span><kbd>F</kbd></div>
+                  <div class="shortcut-row"><span>Rotate 90°</span><kbd>R</kbd></div>
+                  <div class="shortcut-row"><span>Take Snapshot</span><kbd>S</kbd></div>
+                  <div class="shortcut-row"><span>Toggle Privacy Veil</span><kbd>P</kbd></div>
+                  <div class="shortcut-row"><span>Reset Focus / Metering</span><kbd>Esc</kbd></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Diagnostics & About -->
+            <div class="settings-pane" id="settings-pane-diagnostics">
+              <div class="settings-pane-header">
+                <h3>Diagnostics &amp; About</h3>
+                <p>Runtime environment, required tools, and application metadata.</p>
+              </div>
+              <div class="settings-group">
+                <div class="diag-grid">
+                  <div class="diag-item">
+                    <div class="diag-label">Platform</div>
+                    <div class="diag-val" id="diagPlatform">—</div>
+                  </div>
+                  <div class="diag-item">
+                    <div class="diag-label">Output Pipeline</div>
+                    <div class="diag-val" id="diagOutput">—</div>
+                  </div>
+                  <div class="diag-item">
+                    <div class="diag-label">ADB</div>
+                    <div class="diag-val" id="diagAdb">—</div>
+                  </div>
+                  <div class="diag-item">
+                    <div class="diag-label">scrcpy</div>
+                    <div class="diag-val" id="diagScrcpy">—</div>
+                  </div>
+                  <div class="diag-item" style="grid-column: 1 / -1;">
+                    <div class="diag-label">State Directory</div>
+                    <div class="diag-val" id="diagStateDir" style="font-weight:500;font-size:11.5px;color:var(--text-dim);">—</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="settings-group">
+                <div class="settings-row">
+                  <div class="settings-row-meta">
+                    <div class="settings-row-title">Camio Studio</div>
+                    <div class="settings-row-desc">Turn your Android phone into a pro-grade desktop webcam over USB or Wi-Fi.</div>
+                  </div>
+                  <div class="settings-row-ctrl">
+                    <span class="conn-pill">Desktop App</span>
+                  </div>
+                </div>
+                <div class="settings-row">
+                  <div class="settings-row-meta">
+                    <div class="settings-row-title">Clear Local UI Preferences</div>
+                    <div class="settings-row-desc">Resets saved theme, auto-start preference, and setup guide prompt flag.</div>
+                  </div>
+                  <div class="settings-row-ctrl">
+                    <button type="button" class="btn btn-ghost btn-ghost-danger btn-sm" onclick="resetAppPreferences()">Reset Preferences</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
     </div>
   </div>
 
@@ -3023,7 +3894,7 @@
       <div class="guide-header">
         <div class="guide-title-wrap">
           <svg class="ico ico-lg" style="color:var(--accent)"><use href="#i-smartphone"/></svg>
-          <span>PopDroidCam Phone Setup Guide</span>
+          <span>Camio Phone Setup Guide</span>
         </div>
         <button type="button" class="btn btn-ghost btn-icon" onclick="closeSetupGuide()" title="Close guide"><svg class="ico ico-sm"><use href="#i-close"/></svg></button>
       </div>
@@ -3096,11 +3967,15 @@
     let videoFpsFrames = 0;
     let videoFpsLastTime = 0;
     let measuredVideoFps = null;
-    const PRESETS_STORAGE_KEY = 'popdroidcam_presets_v1';
-    const QUALITY_BITRATE_LABELS = { low: '4M', medium: '8M', high: '16M', ultra: '32M' };
+    const PRESETS_STORAGE_KEY = 'camio_presets_v1';
+    const QUALITY_BITRATE_LABELS = { low: '4M', medium: '8M', high: '16M', ultra: '32M', max: '50M' };
     const messageTimers = {};
 
     function switchToTab(tabName) {
+      if (tabName === 'connect') {
+        switchTopNav('connections');
+        return;
+      }
       document.querySelectorAll('.tab').forEach(t => {
         t.classList.toggle('active', t.dataset.tab === tabName);
       });
@@ -3109,9 +3984,6 @@
       });
       if (tabName === 'controls' && currentStatus.running) {
         void refreshHardwareControls();
-      }
-      if (tabName !== 'connect' && pairMode === 'qr') {
-        void stopQrPairingFlow(false);
       }
     }
 
@@ -3170,7 +4042,8 @@
         const dev = latestDevices.find(d => d.serial === selectedSerial) || latestDevices.find(d => d.state === 'device');
         if (dev && dev.state === 'device') {
           const bat = dev.battery !== undefined ? ` · ${dev.battery}%${dev.charging ? '⚡' : ''}` : '';
-          phoneEl.textContent = `${dev.model || dev.serial} (${dev.type === 'WiFi' ? 'Wi‑Fi' : 'USB'}${bat})`;
+          const temp = typeof dev.temperatureC === 'number' ? ` · ${dev.temperatureC.toFixed(1)}°C` : '';
+          phoneEl.textContent = `${dev.model || dev.serial} (${dev.type === 'WiFi' ? 'Wi‑Fi' : 'USB'}${bat}${temp})`;
           phoneEl.className = 'readiness-val ready';
         } else if (dev) {
           phoneEl.textContent = `${dev.model || dev.serial} (${dev.state})`;
@@ -3272,9 +4145,9 @@
 
     function isMatchingPreviewLabel(label) {
       const normalized = (label || '').toLowerCase();
-      if (!normalized || normalized.includes('popdroidcam-raw')) return false;
+      if (!normalized || normalized.includes('camio-raw')) return false;
       if (runtimeInfo?.output === 'obs') return normalized.includes('obs virtual camera');
-      return normalized.includes('popdroidcam') || normalized.includes('android') || normalized.includes('v4l2');
+      return normalized.includes('camio') || normalized.includes('android') || normalized.includes('v4l2');
     }
 
     async function startPreview() {
@@ -3337,7 +4210,7 @@
         if (!previewStream) {
           const devices = await navigator.mediaDevices.enumerateDevices();
           const videoInputs = devices.filter(d => d.kind === 'videoinput');
-          const cam = videoInputs.find(d => (d.label || '').toLowerCase().includes('popdroidcam') && !(d.label || '').toLowerCase().includes('popdroidcam-raw'))
+          const cam = videoInputs.find(d => (d.label || '').toLowerCase().includes('camio') && !(d.label || '').toLowerCase().includes('camio-raw'))
             || videoInputs.find(d => isMatchingPreviewLabel(d.label));
           if (cam) {
             previewStream = await navigator.mediaDevices.getUserMedia({
@@ -3769,6 +4642,9 @@
     }
 
     function renderCameraConnectionState(devices) {
+      if (typeof renderConnectionsHubDevices === 'function') {
+        renderConnectionsHubDevices(devices);
+      }
       const banner = document.getElementById('deviceStatusBanner');
       const quickCard = document.getElementById('homeQuickConnectCard');
       const adbAvailable = !runtimeInfo || runtimeInfo.dependencies.adb.available;
@@ -4180,25 +5056,91 @@
       }
     }
 
-    function updateCameraOpts(preferSaved = false) {
+    const MAIN_RESOLUTION_LABELS = {
+      '1280x720': 'HD 720p',
+      '1920x1080': 'Full HD 1080p',
+      '3840x2160': 'Ultra HD 4K',
+    };
+    const MAIN_RESOLUTION_ORDER = ['1280x720', '1920x1080', '3840x2160'];
+    const RES_MORE_SENTINEL = '__more__';
+    const RES_LESS_SENTINEL = '__less__';
+    let showAllResolutions = false;
+    let lastValidResolution = '';
+
+    function formatResolutionLabel(res) {
+      const label = MAIN_RESOLUTION_LABELS[res];
+      if (label) return `${label} (${res.replace('x', '×')})`;
+      return res.replace('x', ' × ');
+    }
+
+    function updateCameraOpts(preferSaved = false, preserveCurrent = false) {
       const id = document.getElementById('cameraSelect').value;
       const resSel = document.getElementById('resolutionSelect');
       if (!id || !cameras[id]) return;
       const cam = cameras[id];
-      const pref = ['1920x1080', '1280x720', '3840x2160'];
-      resSel.innerHTML = '';
-      cam.resolutions.forEach(r => {
-        const opt = document.createElement('option');
-        opt.value = r;
-        opt.textContent = r + (pref.includes(r) ? ' ★' : '');
-        resSel.appendChild(opt);
-      });
-      if (preferSaved && savedPresets?.resolution && cam.resolutions.includes(savedPresets.resolution)) {
-        resSel.value = savedPresets.resolution;
-      } else {
-        resSel.value = cam.resolutions.find(r => r === '1920x1080') || cam.resolutions[0];
+      const allRes = Array.isArray(cam.resolutions) ? cam.resolutions : [];
+      const currentVal = resSel.value && !resSel.value.startsWith('__') ? resSel.value : lastValidResolution;
+      const prevRes = preserveCurrent ? currentVal : '';
+      const desiredRes = (preferSaved && savedPresets?.resolution && allRes.includes(savedPresets.resolution))
+        ? savedPresets.resolution
+        : ((prevRes && allRes.includes(prevRes))
+          ? prevRes
+          : (allRes.find(r => r === '1920x1080') || allRes.find(r => r === '1280x720') || allRes[0] || ''));
+
+      const mainRes = MAIN_RESOLUTION_ORDER.filter(r => allRes.includes(r));
+      const extraRes = allRes.filter(r => !MAIN_RESOLUTION_ORDER.includes(r));
+
+      // Keep expanded if the active/saved resolution is outside the 3 major options
+      if (desiredRes && extraRes.includes(desiredRes)) {
+        showAllResolutions = true;
       }
-      updateFpsOpts(false, preferSaved);
+
+      resSel.innerHTML = '';
+      if (mainRes.length > 0) {
+        mainRes.forEach(r => {
+          const opt = document.createElement('option');
+          opt.value = r;
+          opt.textContent = formatResolutionLabel(r);
+          resSel.appendChild(opt);
+        });
+      }
+
+      if (showAllResolutions || mainRes.length === 0) {
+        if (mainRes.length > 0 && extraRes.length > 0) {
+          const moreGroup = document.createElement('optgroup');
+          moreGroup.label = 'More Resolutions';
+          extraRes.forEach(r => {
+            const opt = document.createElement('option');
+            opt.value = r;
+            opt.textContent = formatResolutionLabel(r);
+            moreGroup.appendChild(opt);
+          });
+          resSel.appendChild(moreGroup);
+
+          const lessOpt = document.createElement('option');
+          lessOpt.value = RES_LESS_SENTINEL;
+          lessOpt.textContent = '← Show fewer resolutions';
+          resSel.appendChild(lessOpt);
+        } else {
+          extraRes.forEach(r => {
+            const opt = document.createElement('option');
+            opt.value = r;
+            opt.textContent = formatResolutionLabel(r);
+            resSel.appendChild(opt);
+          });
+        }
+      } else if (extraRes.length > 0) {
+        const moreOpt = document.createElement('option');
+        moreOpt.value = RES_MORE_SENTINEL;
+        moreOpt.textContent = `More resolutions (${extraRes.length})…`;
+        resSel.appendChild(moreOpt);
+      }
+
+      if (desiredRes) {
+        resSel.value = desiredRes;
+        lastValidResolution = desiredRes;
+      }
+      updateFpsOpts(preserveCurrent, preferSaved);
     }
 
     function formatZoomValue(raw) {
@@ -4227,8 +5169,26 @@
 
     function updateRotationLabel() {
       const slider = document.getElementById('rotationSlider');
-      document.getElementById('rotationValueLabel').textContent = `${slider.value}°`;
+      const deg = String(slider.value || '0');
+      document.getElementById('rotationValueLabel').textContent = `${deg}°`;
+      document.querySelectorAll('#rotationSegRow .seg-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.rot === deg);
+      });
       updateSliderTrack(slider);
+    }
+
+    function setRotationDegrees(deg) {
+      const slider = document.getElementById('rotationSlider');
+      if (!slider) return;
+      slider.value = String(deg);
+      updateRotationLabel();
+      scheduleLiveEffects();
+    }
+
+    function toggleInspectorCard(cardId) {
+      const card = document.getElementById(cardId);
+      if (!card) return;
+      card.classList.toggle('collapsed');
     }
 
     const svgIco = (id, cls = 'ico ico-sm') => `<svg class="${cls}"><use href="#${id}"/></svg>`;
@@ -4311,7 +5271,7 @@
           const parsed = JSON.parse(raw);
           if (parsed && typeof parsed === 'object') {
             savedPresets = parsed;
-            if (['low', 'medium', 'high', 'ultra'].includes(parsed.quality)) {
+            if (['low', 'medium', 'high', 'ultra', 'max'].includes(parsed.quality)) {
               document.getElementById('qualitySelect').value = parsed.quality;
             }
             if (['0', '90', '180', '270'].includes(String(parsed.rotation))) {
@@ -5082,9 +6042,10 @@
 
     async function initialize() {
       runtimeInfo = await api.getRuntimeInfo();
+      if (typeof renderDiagnosticsInfo === 'function') renderDiagnosticsInfo();
       if (runtimeInfo.output === 'obs') {
         document.getElementById('windowsOutputGuide').classList.add('visible');
-        document.getElementById('qualitySelect').value = 'medium';
+        document.getElementById('qualitySelect').value = 'ultra';
         document.getElementById('previewText').textContent = 'Start OBS Virtual Camera to preview the Windows webcam output here.';
         if (!runtimeInfo.dependencies.scrcpy.available) {
           showMessage('cameraMessage', `scrcpy not found: ${runtimeInfo.dependencies.scrcpy.executable}`, true);
@@ -5135,7 +6096,30 @@
         resetCameraOptions();
       }
     });
-    document.getElementById('resolutionSelect').addEventListener('change', () => {
+    document.getElementById('resolutionSelect').addEventListener('change', (e) => {
+      const val = e.target.value;
+      if (val === RES_MORE_SENTINEL) {
+        showAllResolutions = true;
+        updateCameraOpts(false, true);
+        if (typeof e.target.showPicker === 'function') {
+          try { e.target.showPicker(); } catch {}
+        }
+        return;
+      }
+      if (val === RES_LESS_SENTINEL) {
+        showAllResolutions = false;
+        const id = document.getElementById('cameraSelect').value;
+        const cam = id ? cameras[id] : null;
+        if (lastValidResolution && !MAIN_RESOLUTION_ORDER.includes(lastValidResolution) && cam?.resolutions) {
+          lastValidResolution = cam.resolutions.find(r => r === '1920x1080') || cam.resolutions.find(r => r === '1280x720') || MAIN_RESOLUTION_ORDER.find(r => cam.resolutions.includes(r)) || '';
+        }
+        updateCameraOpts(false, true);
+        if (typeof e.target.showPicker === 'function') {
+          try { e.target.showPicker(); } catch {}
+        }
+        return;
+      }
+      lastValidResolution = val;
       updateFpsOpts(true);
       updateStandbyInfo();
       savePresets();
@@ -5381,7 +6365,7 @@
         if (bokehSlider) bokehSlider.value = '30';
         if (spotlightSlider) spotlightSlider.value = '25';
         if (overlaySelect) overlaySelect.value = 'lower_third';
-        if (overlayInput && !overlayInput.value.trim()) overlayInput.value = 'PopDroidCam Studio';
+        if (overlayInput && !overlayInput.value.trim()) overlayInput.value = 'Camio Studio';
         selectStudioLook('bright');
       } else if (scene === 'lowlight') {
         if (zoomSlider) zoomSlider.value = '1';
@@ -5501,7 +6485,7 @@
     })();
 
     // Studio Profiles (localStorage)
-    const STUDIO_PROFILES_KEY = 'popdroidcam_studio_profiles_v1';
+    const STUDIO_PROFILES_KEY = 'camio_studio_profiles_v1';
 
     function getSavedStudioProfiles() {
       try {
@@ -5629,8 +6613,8 @@
       showMessage('cameraMessage', `Deleted profile "${name}"`);
     }
 
-    // Local Video Recording (MediaRecorder -> Videos/PopDroidCam)
-    const REC_SETTINGS_KEY = 'popdroidcam_rec_settings_v1';
+    // Local Video Recording (MediaRecorder -> Videos/Camio)
+    const REC_SETTINGS_KEY = 'camio_rec_settings_v1';
     let activeRecorder = null;
     let recordedChunks = [];
     let recordingTimer = null;
@@ -5931,24 +6915,169 @@
 
     // Top Navigation, Grid Overlay, Expand & 6-Look Sync
     function switchTopNav(nav) {
+      const resolvedNav = nav === 'devices' ? 'connections' : nav;
       document.querySelectorAll('[data-nav]').forEach(el => {
-        el.classList.toggle('active', el.dataset.nav === nav);
+        el.classList.toggle('active', el.dataset.nav === resolvedNav);
       });
       const leftRail = document.getElementById('studioLeftRail');
       const rightRail = document.getElementById('studioRightRail');
-      if (nav === 'camera') {
+      const connView = document.getElementById('connectionsView');
+      const settingsView = document.getElementById('settingsView');
+
+      if (connView) connView.classList.toggle('hidden', resolvedNav !== 'connections');
+      if (settingsView) settingsView.classList.toggle('hidden', resolvedNav !== 'settings');
+
+      if (resolvedNav !== 'connections' && pairMode === 'qr') {
+        void stopQrPairingFlow(false);
+      }
+
+      if (resolvedNav === 'camera') {
         if (leftRail?.classList.contains('collapsed')) toggleStudioRail('left');
         if (rightRail?.classList.contains('collapsed')) toggleStudioRail('right');
         switchToTab('camera');
-      } else if (nav === 'scenes') {
+      } else if (resolvedNav === 'scenes') {
         if (leftRail?.classList.contains('collapsed')) toggleStudioRail('left');
-      } else if (nav === 'devices') {
-        if (rightRail?.classList.contains('collapsed')) toggleStudioRail('right');
-        switchToTab('connect');
-      } else if (nav === 'settings') {
-        if (rightRail?.classList.contains('collapsed')) toggleStudioRail('right');
-        switchToTab('controls');
+      } else if (resolvedNav === 'connections') {
+        renderConnectionsHubDevices(latestDevices);
+      } else if (resolvedNav === 'settings') {
+        syncSettingsUiState();
       }
+    }
+
+    function switchSettingsPane(paneId) {
+      document.querySelectorAll('.settings-nav-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.settingsPane === paneId);
+      });
+      document.querySelectorAll('.settings-pane').forEach(pane => {
+        pane.classList.toggle('active', pane.id === `settings-pane-${paneId}`);
+      });
+      if (paneId === 'diagnostics' || paneId === 'output') {
+        renderDiagnosticsInfo();
+      }
+    }
+
+    function setAppTheme(theme) {
+      const next = theme === 'light' ? 'light' : 'dark';
+      localStorage.setItem(THEME_STORAGE_KEY, next);
+      applyTheme(next);
+    }
+
+    function saveShowGuideOnStartupPref(showOnStartup) {
+      if (showOnStartup) {
+        localStorage.removeItem(ONBOARDING_DONE_KEY);
+      } else {
+        localStorage.setItem(ONBOARDING_DONE_KEY, '1');
+      }
+    }
+
+    function syncSettingsUiState() {
+      const curTheme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+      document.getElementById('settingsThemeDarkBtn')?.classList.toggle('active', curTheme === 'dark');
+      document.getElementById('settingsThemeLightBtn')?.classList.toggle('active', curTheme === 'light');
+      const guideChk = document.getElementById('settingsShowGuideOnStartupCheck');
+      if (guideChk) guideChk.checked = localStorage.getItem(ONBOARDING_DONE_KEY) !== '1';
+      renderDiagnosticsInfo();
+    }
+
+    function renderDiagnosticsInfo() {
+      if (!runtimeInfo) return;
+      const setEl = (id, text, cls = '') => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.textContent = text;
+        el.className = 'diag-val' + (cls ? ` ${cls}` : '');
+      };
+      const platformLabel = runtimeInfo.platform === 'linux' ? 'Linux' : runtimeInfo.platform === 'win32' ? 'Windows' : String(runtimeInfo.platform || 'Unknown');
+      setEl('diagPlatform', platformLabel);
+      setEl('diagOutput', runtimeInfo.output === 'obs' ? 'OBS Virtual Camera' : 'V4L2 Loopback (Camio)');
+      const adbOk = Boolean(runtimeInfo.dependencies?.adb?.available);
+      setEl('diagAdb', adbOk ? `Available (${runtimeInfo.dependencies.adb.executable})` : 'Not found', adbOk ? 'ok' : 'err');
+      const scrcpyOk = Boolean(runtimeInfo.dependencies?.scrcpy?.available);
+      setEl('diagScrcpy', scrcpyOk ? `Available (${runtimeInfo.dependencies.scrcpy.executable})` : 'Not found', scrcpyOk ? 'ok' : 'err');
+      setEl('diagStateDir', runtimeInfo.stateDirectory || '—');
+
+      const outDesc = document.getElementById('settingsOutputDesc');
+      const outPill = document.getElementById('settingsOutputPill');
+      if (outDesc && outPill) {
+        if (runtimeInfo.output === 'obs') {
+          outDesc.textContent = runtimeInfo.obsInstalled === false
+            ? 'Windows output uses OBS Virtual Camera. OBS Studio was not detected in a standard path.'
+            : 'Windows output routes through OBS Virtual Camera.';
+          outPill.textContent = runtimeInfo.obsInstalled === false ? 'OBS Missing' : 'OBS Ready';
+          outPill.className = 'conn-pill ' + (runtimeInfo.obsInstalled === false ? 'warn' : 'usb');
+        } else {
+          outDesc.textContent = 'Linux output streams directly to your V4L2 virtual webcam device.';
+          outPill.textContent = 'V4L2 Ready';
+          outPill.className = 'conn-pill usb';
+        }
+      }
+    }
+
+    function resetAppPreferences() {
+      localStorage.removeItem(THEME_STORAGE_KEY);
+      localStorage.removeItem(AUTO_START_KEY);
+      localStorage.removeItem(ONBOARDING_DONE_KEY);
+      applyTheme('dark');
+      const autoChk = document.getElementById('autoStartConnectCheck');
+      if (autoChk) autoChk.checked = false;
+      syncSettingsUiState();
+    }
+
+    function escapeHtmlSafe(str) {
+      return String(str || '').replace(/[&<>"']/g, ch => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[ch]));
+    }
+
+    function renderConnectionsHubDevices(devices) {
+      const container = document.getElementById('connActiveDevicesList');
+      const countEl = document.getElementById('connDeviceCountLabel');
+      if (!container) return;
+      const list = Array.isArray(devices) ? devices : [];
+      if (countEl) countEl.textContent = `${list.length} ${list.length === 1 ? 'device' : 'devices'}`;
+      if (!list.length) {
+        container.innerHTML = `
+          <div class="conn-empty-card">
+            ${svgIco('i-smartphone', 'ico ico-lg')}
+            <div>No devices connected yet. Plug in via USB or pair wirelessly using one of the methods below.</div>
+          </div>`;
+        return;
+      }
+      const selectedSerial = document.getElementById('deviceSelect')?.value || '';
+      container.innerHTML = list.map(d => {
+        const isSelected = d.serial === selectedSerial;
+        const isUsb = d.type === 'USB';
+        const isAuth = d.state === 'device';
+        const name = escapeHtmlSafe(d.model || d.serial);
+        const serialEsc = escapeHtmlSafe(d.serial);
+        const batText = typeof d.battery === 'number' ? `<span class="conn-pill">${d.battery}%${d.charging ? ' ⚡' : ''}</span>` : '';
+        const stateBadge = isAuth
+          ? `<span class="conn-pill ${isUsb ? 'usb' : 'wifi'}">${isUsb ? 'USB' : 'Wi-Fi'}</span>`
+          : `<span class="conn-pill warn">${escapeHtmlSafe(d.state)}</span>`;
+        return `
+          <div class="conn-device-card ${isSelected ? 'selected' : ''}">
+            <div class="conn-device-icon">${svgIco(isUsb ? 'i-usb' : 'i-wifi', 'ico')}</div>
+            <div class="conn-device-info">
+              <div class="conn-device-name">${name}</div>
+              <div class="conn-device-meta">
+                ${stateBadge}
+                ${batText}
+                <span style="opacity:0.7;font-size:10.5px;">${serialEsc}</span>
+              </div>
+            </div>
+            ${isAuth ? `<button type="button" class="btn ${isSelected ? 'btn-primary' : 'btn-ghost'} btn-sm" onclick="selectConnectedDevice('${serialEsc.replace(/'/g, "\\'")}')">${isSelected ? 'Active' : 'Use'}</button>` : ''}
+          </div>`;
+      }).join('');
+    }
+
+    function selectConnectedDevice(serial) {
+      const sel = document.getElementById('deviceSelect');
+      if (sel) {
+        sel.value = serial;
+        sel.dispatchEvent(new Event('change'));
+      }
+      renderConnectionsHubDevices(latestDevices);
+      switchTopNav('camera');
     }
 
     let gridOverlayActive = false;
@@ -6005,8 +7134,24 @@
       const resVal = document.getElementById('resolutionSelect')?.value || '-';
       const fpsVal = document.getElementById('fpsSelect')?.value || '-';
       const qualSel = document.getElementById('qualitySelect');
-      const qualMap = { low: 'Low (4 Mbps)', medium: 'Medium (8 Mbps)', high: 'High (16 Mbps)', ultra: 'Ultra (32 Mbps)' };
-      const qualText = qualMap[qualSel?.value || 'high'] || 'High';
+      const qualMap = {
+        low: 'Low (4 Mbps)',
+        medium: 'Medium (8 Mbps)',
+        high: 'High (16 Mbps)',
+        ultra: 'Ultra (32 Mbps)',
+        max: 'Max (50 Mbps)',
+      };
+      const qualMbpsMap = {
+        low: '4 Mbps',
+        medium: '8 Mbps',
+        high: '16 Mbps',
+        ultra: '32 Mbps',
+        max: '50 Mbps',
+      };
+      const qualKey = qualSel?.value || 'ultra';
+      const qualText = qualMap[qualKey] || 'Ultra (32 Mbps)';
+      const badgeEl = document.getElementById('qualityBitrateBadge');
+      if (badgeEl) badgeEl.textContent = qualMbpsMap[qualKey] || '32 Mbps';
 
       const resEl = document.getElementById('bottomSpecRes');
       const fpsEl = document.getElementById('bottomSpecFps');
@@ -6041,7 +7186,7 @@
     setInterval(syncBottomBarSpecs, 1000);
 
     // Theme Switcher (Dark / Light)
-    const THEME_STORAGE_KEY = 'popdroidcam_theme_v1';
+    const THEME_STORAGE_KEY = 'camio_theme_v1';
 
     function applyTheme(theme) {
       const next = theme === 'light' ? 'light' : 'dark';
@@ -6051,6 +7196,8 @@
         btn.innerHTML = next === 'light' ? svgIco('i-moon', 'ico') : svgIco('i-sun', 'ico');
         btn.title = next === 'light' ? 'Switch to Dark Theme' : 'Switch to Light Theme';
       }
+      document.getElementById('settingsThemeDarkBtn')?.classList.toggle('active', next === 'dark');
+      document.getElementById('settingsThemeLightBtn')?.classList.toggle('active', next === 'light');
       if (typeof updateAllSliderTracks === 'function') updateAllSliderTracks();
     }
 
@@ -6062,7 +7209,7 @@
     }
 
     // First-Time Animated Setup Guide Controller
-    const ONBOARDING_DONE_KEY = 'popdroidcam_onboarding_done_v1';
+    const ONBOARDING_DONE_KEY = 'camio_onboarding_done_v1';
     let guideStepIdx = 0;
     let guideConnMode = 'usb';
     let guideTapTimer = null;
@@ -6161,7 +7308,7 @@
         content.innerHTML = `
           <div class="guide-step-title">Use Your Phone as a Pro Webcam</div>
           <div class="guide-step-desc">
-            PopDroidCam turns your Android phone into a high-definition virtual webcam over <strong>USB</strong> or <strong>Wi-Fi</strong>. No Android app installation is required.
+            Camio turns your Android phone into a high-definition virtual webcam over <strong>USB</strong> or <strong>Wi-Fi</strong>. No Android app installation is required.
           </div>
           <ul class="guide-list">
             <li><span class="guide-num">1</span><span>Enable <strong>Developer options</strong> on your Android phone (takes 10 seconds).</span></li>
@@ -6250,7 +7397,7 @@
         `;
         content.innerHTML = `
           <div class="guide-step-title">Turn On USB Debugging (ADB)</div>
-          <div class="guide-step-desc">Now enable ADB so PopDroidCam can access your phone's camera sensor securely:</div>
+          <div class="guide-step-desc">Now enable ADB so Camio can access your phone's camera sensor securely:</div>
           <ul class="guide-list">
             <li><span class="guide-num">1</span><span>Open <strong>Settings &rarr; System &rarr; Developer options</strong> (or <em>Additional settings &rarr; Developer options</em>).</span></li>
             <li><span class="guide-num">2</span><span>Switch <strong>USB debugging</strong> to <strong>ON</strong> and confirm OK.</span></li>
@@ -6352,12 +7499,12 @@
       content.innerHTML = `
         <div class="guide-step-title">You Are All Set!</div>
         <div class="guide-step-desc">
-          Once your phone is connected, you can control your lens, color looks, portrait bokeh, and framing right from PopDroidCam Studio.
+          Once your phone is connected, you can control your lens, color looks, portrait bokeh, and framing right from Camio Studio.
         </div>
         <ul class="guide-list">
           <li><span class="guide-num">1</span><span>Pick your <strong>Lens</strong> (Main, Ultra-Wide, or Front) and <strong>Resolution</strong>.</span></li>
           <li><span class="guide-num">2</span><span>Click <strong>Start Camera</strong> to begin streaming to your virtual webcam.</span></li>
-          <li><span class="guide-num">3</span><span>Select <strong>PopDroidCam</strong> (or <strong>OBS Virtual Camera</strong> on Windows) in Zoom, Meet, or OBS.</span></li>
+          <li><span class="guide-num">3</span><span>Select <strong>Camio</strong> (or <strong>OBS Virtual Camera</strong> on Windows) in Zoom, Meet, or OBS.</span></li>
         </ul>
         <div class="guide-tip-box">
           You can reopen this guide anytime from the <strong>?</strong> button in the top bar or inside the <strong>Controls</strong> tab.
@@ -6367,8 +7514,8 @@
 
     // ===== Camo Studio Enhancements (Lens Pills, Custom Scenes, Mini Mode, Aspect Ratio, Eco, Auto-Start, Histogram) =====
     let currentAspectRatio = '16:9';
-    const CUSTOM_SCENES_KEY = 'popdroidcam_custom_scenes_v1';
-    const AUTO_START_KEY = 'popdroidcam_auto_start_v1';
+    const CUSTOM_SCENES_KEY = 'camio_custom_scenes_v1';
+    const AUTO_START_KEY = 'camio_auto_start_v1';
     let autoStartTriggeredForSerial = '';
     let miniModeActive = false;
     let ecoModeActive = false;
@@ -6726,7 +7873,140 @@
       } catch {}
     }
 
+    const THERMAL_GUARD_KEY = 'camio_thermal_guard';
+    let thermalGuardEnabled = localStorage.getItem(THERMAL_GUARD_KEY) !== '0';
+    let latestThermalInfo = null;
+    let thermalPollInFlight = false;
+
+    function syncThermalGuardButton() {
+      const btn = document.getElementById('thermalGuardBtn');
+      const label = document.getElementById('thermalGuardTempLabel');
+      if (btn) btn.classList.toggle('active', thermalGuardEnabled);
+      if (label) {
+        const tempText = latestThermalInfo && typeof latestThermalInfo.temperatureC === 'number'
+          ? `${latestThermalInfo.temperatureC.toFixed(1)}°C`
+          : null;
+        label.textContent = thermalGuardEnabled
+          ? (tempText ? `On · ${tempText}` : 'On')
+          : (tempText ? `Off · ${tempText}` : 'Off');
+      }
+    }
+
+    function toggleThermalGuard() {
+      thermalGuardEnabled = !thermalGuardEnabled;
+      try { localStorage.setItem(THERMAL_GUARD_KEY, thermalGuardEnabled ? '1' : '0'); } catch {}
+      if (thermalGuardEnabled) {
+        void api.resetThermalGuard?.();
+      }
+      syncThermalGuardButton();
+      showMessage('cameraMessage', thermalGuardEnabled
+        ? 'Auto Thermal Guard enabled — will protect against overheating & frame drops.'
+        : 'Auto Thermal Guard paused.', false);
+    }
+
+    function renderThermalBadge(thermal) {
+      latestThermalInfo = thermal || null;
+      syncThermalGuardButton();
+      const el = document.getElementById('statusThermal');
+      if (!el) return;
+      if (!thermal || (typeof thermal.temperatureC !== 'number' && thermal.thermalStatus === null)) {
+        el.className = 'latency-badge hidden';
+        el.textContent = '';
+        return;
+      }
+      const tempText = typeof thermal.temperatureC === 'number' ? `${thermal.temperatureC.toFixed(1)}°C` : 'Thermal';
+      let cls = 'good';
+      let suffix = '';
+      if (thermal.level === 'critical') {
+        cls = 'high';
+        suffix = ' · Critical';
+      } else if (thermal.level === 'hot') {
+        cls = 'high';
+        suffix = ' · Hot';
+      } else if (thermal.level === 'warm') {
+        cls = 'fair';
+        suffix = ' · Warm';
+      }
+      el.textContent = `${tempText}${suffix}`;
+      el.className = `latency-badge ${cls}`;
+      const throttlePart = thermal.throttlingLabel && thermal.throttlingLabel !== 'Unknown'
+        ? ` | Android thermal: ${thermal.throttlingLabel}`
+        : '';
+      el.title = `Phone battery temperature: ${tempText}${throttlePart}${thermalGuardEnabled ? ' (Auto Thermal Guard ON)' : ''}`;
+    }
+
+    async function pollThermalAndGuard() {
+      if (thermalPollInFlight) return;
+      const serial = document.getElementById('deviceSelect')?.value || '';
+      const activeDev = latestDevices.find(d => d.serial === serial && d.state === 'device')
+        || latestDevices.find(d => d.state === 'device');
+      if (!activeDev) {
+        renderThermalBadge(null);
+        return;
+      }
+
+      thermalPollInFlight = true;
+      try {
+        if (currentStatus?.running && thermalGuardEnabled && !isSwitching && api.evaluateThermalGuard) {
+          const resSel = document.getElementById('resolutionSelect');
+          const fpsSel = document.getElementById('fpsSelect');
+          const qualSel = document.getElementById('qualitySelect');
+          const availableResolutions = resSel ? Array.from(resSel.options).map(o => o.value).filter(Boolean) : [];
+          const availableFps = fpsSel ? Array.from(fpsSel.options).map(o => o.value).filter(Boolean) : [];
+          const targetFps = Number.parseFloat(currentStatus?.config?.fps || fpsSel?.value || '30') || 30;
+          const fxStats = currentStatus?.stats;
+          const actualFps = fxStats && typeof fxStats.fps === 'number' ? fxStats.fps : measuredVideoFps;
+          const droppedFrames = fxStats && typeof fxStats.dropped === 'number' ? fxStats.dropped : null;
+
+          const result = await api.evaluateThermalGuard({
+            serial: activeDev.serial,
+            targetFps,
+            actualFps,
+            droppedFrames,
+            currentResolution: currentStatus?.config?.res || resSel?.value || '1920x1080',
+            availableResolutions,
+            availableFps,
+            currentQuality: currentStatus?.config?.quality || qualSel?.value || 'high',
+            turnScreenOff: turnScreenOffState,
+          });
+          if (result?.thermal) renderThermalBadge(result.thermal);
+
+          const decision = result?.decision;
+          if (decision && decision.action === 'screen-off') {
+            if (!turnScreenOffState) toggleScreenOff();
+            showMessage('cameraMessage', decision.reason, false);
+          } else if (decision && decision.action === 'restart') {
+            if (resSel && Array.from(resSel.options).some(o => o.value === decision.resolution)) {
+              resSel.value = decision.resolution;
+            }
+            if (fpsSel && Array.from(fpsSel.options).some(o => o.value === decision.fps)) {
+              fpsSel.value = decision.fps;
+            }
+            if (qualSel) {
+              qualSel.value = decision.quality;
+            }
+            if (decision.turnScreenOff && !turnScreenOffState) {
+              turnScreenOffState = true;
+              document.getElementById('screenOffBtn')?.classList.add('active');
+            }
+            syncBottomBarSpecs();
+            savePresets();
+            showMessage('cameraMessage', decision.reason, true);
+            await applyLiveSettings();
+          }
+        } else if (api.getThermal) {
+          const thermal = await api.getThermal(activeDev.serial);
+          renderThermalBadge(thermal);
+        }
+      } catch (e) {
+        console.debug('Thermal poll error:', e);
+      } finally {
+        thermalPollInFlight = false;
+      }
+    }
+
     setInterval(updateLumaHistogram, 300);
+    setInterval(pollThermalAndGuard, 8000);
 
     applyTheme(localStorage.getItem(THEME_STORAGE_KEY) || 'dark');
     loadRecordingSettings();
@@ -6736,6 +8016,7 @@
     if (autoStartChk) autoStartChk.checked = localStorage.getItem(AUTO_START_KEY) === '1';
 
     syncBottomBarSpecs();
+    syncThermalGuardButton();
     renderStudioProfileOptions();
     syncLookIndicators('natural');
     updateRotationLabel();
@@ -6745,6 +8026,7 @@
     updateAllSliderTracks();
     updateImageLabels();
     initialize();
+    setTimeout(() => { void pollThermalAndGuard(); }, 1500);
     setInterval(refreshStatus, 2000);
 
     if (localStorage.getItem(ONBOARDING_DONE_KEY) !== '1') {

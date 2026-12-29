@@ -1,4 +1,4 @@
-# PopDroidCam
+# Camio
 
 **Turn your Android phone into a high-quality webcam for Linux or Windows 11.**
 
@@ -23,33 +23,33 @@ No app installation on phone required. Works over USB or WiFi. Supports 1080p, 4
 
 ## Install Without Cloning
 
-Open [GitHub Releases](https://github.com/MaxySpark/PopDroidCam/releases) and choose the newest release.
+Open [GitHub Releases](https://github.com/arshsisodiya/camio/releases) and choose the newest release.
 
 | System | Use |
 |--------|-----|
-| Windows 11 x64 | `PopDroidCam.Setup.<version>.exe` |
-| Debian, Ubuntu, Pop!_OS | `popdroidcam_<version>_amd64.deb` or the install script |
-| Arch Linux | Install script (recommended) or `PopDroidCam-<version>.AppImage` |
-| Other x86_64 Linux | `PopDroidCam-<version>.AppImage` |
+| Windows 11 x64 | `Camio.Setup.<version>.exe` |
+| Debian, Ubuntu, Pop!_OS | `camio_<version>_amd64.deb` or the install script |
+| Arch Linux | Install script (recommended) or `Camio-<version>.AppImage` |
+| Other x86_64 Linux | `Camio-<version>.AppImage` |
 
 The install script performs a complete Linux setup and gives you the desktop app, CLI, and TUI. Downloaded Linux packages contain the desktop app, but require ADB, scrcpy, and v4l2loopback on the host.
 
 ### Windows 11 x64
 
 1. Install [OBS Studio](https://obsproject.com/).
-2. Download `PopDroidCam.Setup.<version>.exe` from [Releases](https://github.com/MaxySpark/PopDroidCam/releases).
+2. Download `Camio.Setup.<version>.exe` from [Releases](https://github.com/arshsisodiya/camio/releases).
 3. Run the installer. If SmartScreen appears, choose More info > Run anyway; the installer is currently unsigned.
 4. Enable USB debugging on the phone, connect it with a data-capable USB cable, and approve the phone's authorization prompt.
-5. Open PopDroidCam and follow the [one-time OBS setup](#configure-obs-once).
+5. Open Camio and follow the [one-time OBS setup](#configure-obs-once).
 
-The Windows installer already includes ADB, scrcpy, and their required DLLs. No repository clone, Node.js, or pnpm is needed. Open a new Command Prompt after installation to use `popdroidcam help`, `popdroidcam devices`, `popdroidcam start`, `popdroidcam status`, and `popdroidcam stop`.
+The Windows installer already includes ADB, scrcpy, and their required DLLs. No repository clone, Node.js, or pnpm is needed. Open a new Command Prompt after installation to use `camio help`, `camio devices`, `camio start`, `camio status`, and `camio stop`.
 
 ### Linux Install Script (Recommended)
 
-The following command supports Arch Linux, Debian, Ubuntu, and Pop!_OS. It downloads PopDroidCam into `~/.local/popdroidcam`; you do not need to clone the repository yourself.
+The following command supports Arch Linux, Debian, Ubuntu, and Pop!_OS. It downloads Camio into `~/.local/camio`; you do not need to clone the repository yourself.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/MaxySpark/PopDroidCam/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/arshsisodiya/camio/main/install.sh | bash
 ```
 
 If Git is not installed yet, install it first:
@@ -65,10 +65,10 @@ sudo apt install git
 Restart the terminal after installation, then run:
 
 ```bash
-popdroidcam desktop
+camio desktop
 ```
 
-Use `popdroidcam start` instead if you prefer the CLI.
+Use `camio start` instead if you prefer the CLI.
 
 ### Arch Linux AppImage
 
@@ -78,32 +78,32 @@ Use the AppImage, not the `.deb`, on Arch Linux. Install its host dependencies f
 sudo pacman -Syu --needed \
     alsa-lib android-tools gtk3 libnotify libsecret libxss libxtst nss scrcpy \
     v4l2loopback-dkms v4l2loopback-utils xdg-utils linux-headers
-sudo modprobe v4l2loopback card_label="PopDroidCam" exclusive_caps=1
+sudo modprobe v4l2loopback card_label="Camio" exclusive_caps=1
 
-chmod +x ~/Downloads/PopDroidCam-*.AppImage
-~/Downloads/PopDroidCam-*.AppImage
+chmod +x ~/Downloads/Camio-*.AppImage
+~/Downloads/Camio-*.AppImage
 ```
 
 Reboot before loading v4l2loopback if `pacman -Syu` upgrades the kernel.
 
 ### Debian Package
 
-Download the `.deb` from [Releases](https://github.com/MaxySpark/PopDroidCam/releases), then install it with APT so system package dependencies are resolved:
+Download the `.deb` from [Releases](https://github.com/arshsisodiya/camio/releases), then install it with APT so system package dependencies are resolved:
 
 ```bash
 cd ~/Downloads
-sudo apt install ./popdroidcam_*_amd64.deb
+sudo apt install ./camio_*_amd64.deb
 ```
 
 ADB, scrcpy 2.x or newer, and v4l2loopback must also be installed. See [Manual Prerequisites](#manual-prerequisites), or use the [install script](#linux-install-script-recommended) on distributions whose repository has an older scrcpy release.
 
 ### Linux AppImage
 
-After installing the same Linux host dependencies, download the AppImage from [Releases](https://github.com/MaxySpark/PopDroidCam/releases) and run:
+After installing the same Linux host dependencies, download the AppImage from [Releases](https://github.com/arshsisodiya/camio/releases) and run:
 
 ```bash
-chmod +x ~/Downloads/PopDroidCam-*.AppImage
-~/Downloads/PopDroidCam-*.AppImage
+chmod +x ~/Downloads/Camio-*.AppImage
+~/Downloads/Camio-*.AppImage
 ```
 
 ### First Run
@@ -111,9 +111,9 @@ chmod +x ~/Downloads/PopDroidCam-*.AppImage
 1. Enable Developer options and USB debugging on the Android phone.
 2. Connect the phone with a data-capable USB cable.
 3. Unlock the phone and approve its `Allow USB debugging?` prompt.
-4. Open PopDroidCam, refresh devices, select the phone, and detect cameras.
+4. Open Camio, refresh devices, select the phone, and detect cameras.
 5. Start the camera.
-6. On Linux, select `PopDroidCam` in your calling app. On Windows, route it through [OBS Virtual Camera](#configure-obs-once).
+6. On Linux, select `Camio` in your calling app. On Windows, route it through [OBS Virtual Camera](#configure-obs-once).
 
 ## Prerequisites
 
@@ -157,7 +157,7 @@ The Windows desktop release requires Windows 11 x64 and OBS Studio. Windows 10, 
 | Samsung Galaxy F62 | SM-E625F | 1920x1080 @ 30fps | 1920x1080 @ 30fps |
 | Vivo T4x | - | 4080x3060 @ 30fps | 3264x2448 @ 30fps |
 
-> Run `popdroidcam list` to see your phone's capabilities.
+> Run `camio list` to see your phone's capabilities.
 
 ## Windows Installation
 
@@ -177,7 +177,7 @@ pnpm install
 pnpm run dist:win
 ```
 
-`dist:win` downloads the pinned official scrcpy 4.1 Windows x64 bundle, verifies SHA-256 `5b12172b3264b2889f4583ee64752ce832e29bc8b1089dca81093459697165db`, builds PopDroidCam, and creates an NSIS installer in `release/`. The generated installer is currently unsigned, so Windows may show a SmartScreen warning.
+`dist:win` downloads the pinned official scrcpy 4.1 Windows x64 bundle, verifies SHA-256 `5b12172b3264b2889f4583ee64752ce832e29bc8b1089dca81093459697165db`, builds Camio, and creates an NSIS installer in `release/`. The generated installer is currently unsigned, so Windows may show a SmartScreen warning.
 
 For development, run:
 
@@ -186,14 +186,14 @@ pnpm run prepare:scrcpy:win
 pnpm run desktop:dev
 ```
 
-Set `POPDROIDCAM_BIN_DIR` to use a different scrcpy/ADB directory.
+Set `CAMIO_BIN_DIR` to use a different scrcpy/ADB directory.
 
 ### Connect The Phone
 
 1. Enable Developer options and USB debugging.
 2. Connect a data-capable USB cable.
 3. Unlock the phone and approve its `Allow USB debugging?` prompt.
-4. Open PopDroidCam, refresh devices, select the phone, and detect cameras.
+4. Open Camio, refresh devices, select the phone, and detect cameras.
 5. Start at 1920x1080, 30 fps, Medium (8 Mbps). Increase bitrate only after confirming stable latency.
 
 If no phone appears, run the bundled `adb.exe devices -l` from the installed app's `resources\bin` directory. Install the OEM USB driver when Windows lists no ADB interface. An `unauthorized` device means the approval prompt is still waiting on the phone.
@@ -202,20 +202,20 @@ If no phone appears, run the bundled `adb.exe devices -l` from the installed app
 
 1. Open OBS and set Settings > Video to 1920x1080 at 30 fps.
 2. Add a Window Capture source.
-3. Select the window named `PopDroidCam Camera`.
+3. Select the window named `Camio Camera`.
 4. Fit the source to the canvas.
 5. Click Start Virtual Camera.
 6. Select `OBS Virtual Camera` in Teams, Zoom, Meet, or another calling app.
 
-Keep the scrcpy camera window open and not minimized. PopDroidCam can preview `OBS Virtual Camera` after camera permission is granted.
+Keep the scrcpy camera window open and not minimized. Camio can preview `OBS Virtual Camera` after camera permission is granted.
 
 ### Windows Privacy And Firewall
 
-In Settings > Privacy & security > Camera, enable Camera access and Let desktop apps access your camera for OBS, PopDroidCam preview, and calling apps. USB ADB does not need an inbound firewall rule. For wireless debugging, allow ADB only on private networks when Windows Defender Firewall prompts; do not expose it on public networks.
+In Settings > Privacy & security > Camera, enable Camera access and Let desktop apps access your camera for OBS, Camio preview, and calling apps. USB ADB does not need an inbound firewall rule. For wireless debugging, allow ADB only on private networks when Windows Defender Firewall prompts; do not expose it on public networks.
 
 ### End The Debugging Session
 
-Use Connect > End ADB session before disconnecting. This stops the PopDroidCam stream, disconnects wireless ADB, and shuts down the host ADB server. Then disable USB debugging on the phone before opening payment apps.
+Use Connect > End ADB session before disconnecting. This stops the Camio stream, disconnects wireless ADB, and shuts down the host ADB server. Then disable USB debugging on the phone before opening payment apps.
 
 The current Windows release still requires debugging while streaming. None of the currently targeted phones exposes Android's native USB Webcam mode. The planned no-debug implementation requires a signed Android app that streams over USB tethering; it is not included yet.
 
@@ -224,13 +224,13 @@ The current Windows release still requires debugging while streaming. None of th
 ### One-Line Install (Recommended)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/MaxySpark/PopDroidCam/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/arshsisodiya/camio/main/install.sh | bash
 ```
 
 The installer detects Arch Linux and Debian-based distributions automatically. On Arch, it installs official repository packages with `pacman`, including scrcpy, Bun, pnpm, `v4l2loopback-dkms`, and the headers for standard Arch kernels. You do not need to download an AppImage or `.deb` when using this method.
 
 This will:
-1. Clone the repository to `~/.local/popdroidcam`
+1. Clone the repository to `~/.local/camio`
 2. Run the full setup automatically
 
 ### Manual Setup
@@ -238,8 +238,8 @@ This will:
 If you prefer to clone manually:
 
 ```bash
-git clone https://github.com/MaxySpark/PopDroidCam.git ~/.local/popdroidcam
-cd ~/.local/popdroidcam
+git clone https://github.com/arshsisodiya/camio.git ~/.local/camio
+cd ~/.local/camio
 ./setup.sh
 ```
 
@@ -250,7 +250,7 @@ The setup script:
 4. Installs Node.js dependencies (Electron, React, Ink)
 5. Installs scrcpy from Arch repositories or builds scrcpy 4.1 on Debian-based systems
 6. Builds the desktop app
-7. Adds `popdroidcam` to your PATH (`~/.local/bin`)
+7. Adds `camio` to your PATH (`~/.local/bin`)
 8. Loads the v4l2loopback module
 
 After setup, restart your terminal or run `source ~/.bashrc`.
@@ -265,7 +265,7 @@ If you prefer manual installation or setup.sh fails:
 sudo pacman -Syu --needed \
     android-tools bun curl ffmpeg git nodejs pnpm scrcpy unzip \
     v4l2loopback-dkms v4l2loopback-utils linux-headers
-sudo modprobe v4l2loopback card_label="PopDroidCam" exclusive_caps=1
+sudo modprobe v4l2loopback card_label="Camio" exclusive_caps=1
 ```
 
 Replace `linux-headers` with `linux-lts-headers`, `linux-zen-headers`, or `linux-hardened-headers` when using that kernel. Reboot first if `pacman -Syu` upgrades the running kernel.
@@ -288,7 +288,7 @@ curl -fsSL https://bun.sh/install | bash
 curl -fsSL https://get.pnpm.io/install.sh | sh -
 
 # Load v4l2loopback
-sudo modprobe v4l2loopback card_label="PopDroidCam" exclusive_caps=1
+sudo modprobe v4l2loopback card_label="Camio" exclusive_caps=1
 ```
 
 Then build scrcpy 4.1 from source (see [scrcpy build instructions](https://github.com/Genymobile/scrcpy/blob/master/doc/linux.md#build)).
@@ -318,19 +318,19 @@ Then build scrcpy 4.1 from source (see [scrcpy build instructions](https://githu
 
 ### Interface Options
 
-PopDroidCam offers four ways to use it:
+Camio offers four ways to use it:
 
 | Interface | Command | Description |
 |-----------|---------|-------------|
-| **Desktop App** | `popdroidcam desktop` | Electron GUI with live preview |
-| **Web GUI** | `popdroidcam ui` | Browser-based interface |
-| **TUI** | `popdroidcam` | Interactive terminal interface |
-| **CLI** | `popdroidcam start` | Background streaming |
+| **Desktop App** | `camio desktop` | Electron GUI with live preview |
+| **Web GUI** | `camio ui` | Browser-based interface |
+| **TUI** | `camio` | Interactive terminal interface |
+| **CLI** | `camio start` | Background streaming |
 
 ### Desktop App (Recommended)
 
 ```bash
-popdroidcam desktop
+camio desktop
 ```
 
 Features:
@@ -344,7 +344,7 @@ Features:
 ### Web GUI
 
 ```bash
-popdroidcam ui
+camio ui
 ```
 
 Opens a browser-based interface at `http://localhost:3847` with similar features to the desktop app.
@@ -352,7 +352,7 @@ Opens a browser-based interface at `http://localhost:3847` with similar features
 ### TUI (Terminal User Interface)
 
 ```bash
-popdroidcam
+camio
 ```
 
 Interactive terminal interface with:
@@ -366,37 +366,37 @@ Interactive terminal interface with:
 
 ```bash
 # Launch interactive TUI
-popdroidcam
+camio
 
 # Launch desktop GUI app
-popdroidcam desktop
+camio desktop
 
 # Launch web-based GUI
-popdroidcam ui
+camio ui
 
 # Start camera in background (default: 1080p 30fps back camera)
-popdroidcam start
+camio start
 
 # Start with custom settings
-popdroidcam start --res 4k --fps 30
-popdroidcam start --res 1080p --fps 30 --camera front
-popdroidcam start --rotation 90
-popdroidcam start --mirror on
+camio start --res 4k --fps 30
+camio start --res 1080p --fps 30 --camera front
+camio start --rotation 90
+camio start --mirror on
 
 # Stop camera
-popdroidcam stop
+camio stop
 
 # Check status
-popdroidcam status
+camio status
 
 # List cameras on phone with resolutions
-popdroidcam list
+camio list
 
 # List connected devices (shows model names)
-popdroidcam devices
+camio devices
 
 # Show help
-popdroidcam help
+camio help
 ```
 
 ### Wireless Connection
@@ -404,7 +404,7 @@ popdroidcam help
 #### Option 1: QR Code Pairing (Easiest)
 
 ```bash
-popdroidcam qr
+camio qr
 ```
 
 Then on your phone:
@@ -426,8 +426,8 @@ On phone: Tap "Pair device with pairing code"
 Note the IP address, Port, and 6-digit code shown
 ```
 ```bash
-popdroidcam pair <ip> <pairing-port> <code>
-# Example: popdroidcam pair 192.168.1.100 37123 123456
+camio pair <ip> <pairing-port> <code>
+# Example: camio pair 192.168.1.100 37123 123456
 ```
 
 **Step 3: Connect**
@@ -436,13 +436,13 @@ On phone: Look at the Wireless debugging screen (not pairing)
 Note the IP address and Port shown at the top
 ```
 ```bash
-popdroidcam connect <ip> <port>
-# Example: popdroidcam connect 192.168.1.100 41255
+camio connect <ip> <port>
+# Example: camio connect 192.168.1.100 41255
 ```
 
 **Disconnect:**
 ```bash
-popdroidcam disconnect
+camio disconnect
 ```
 
 > **Note**: Pairing port and connection port are different! After pairing once, you only need `connect` in the future.
@@ -467,38 +467,38 @@ popdroidcam disconnect
 | `4k` | 3840x2160 |
 | Custom | Any `WxH` (e.g., `4080x3060`) |
 
-> **Tip**: Use `popdroidcam list` to see your phone's native camera resolutions and supported FPS values.
+> **Tip**: Use `camio list` to see your phone's native camera resolutions and supported FPS values.
 
 ### Examples
 
 ```bash
 # Launch desktop app
-popdroidcam desktop
+camio desktop
 
 # Quick start (1080p, 30fps, back camera)
-popdroidcam start
+camio start
 
 # 4K back camera
-popdroidcam start --res 4k
+camio start --res 4k
 
 # Front camera
-popdroidcam start --camera front
+camio start --camera front
 
-# Specific lens by ID (see 'popdroidcam list')
-popdroidcam start --camera-id 2
+# Specific lens by ID (see 'camio list')
+camio start --camera-id 2
 
 # Rotated 90 degrees (portrait to landscape)
-popdroidcam start --rotation 90
+camio start --rotation 90
 
 # Mirror video horizontally (useful for front camera)
-popdroidcam start --mirror on
+camio start --mirror on
 
 # Combine options
-popdroidcam start --res 1080p --fps 30 --camera-id 0 --rotation 90 --mirror on
+camio start --res 1080p --fps 30 --camera-id 0 --rotation 90 --mirror on
 
 # Check status / stop
-popdroidcam status
-popdroidcam stop
+camio status
+camio stop
 ```
 
 ### Camera Lens Selection
@@ -507,7 +507,7 @@ Phones with multiple cameras (wide, ultrawide, telephoto) expose each as a separ
 
 ```bash
 # List available cameras to see IDs
-popdroidcam list
+camio list
 
 # Example output:
 #   Camera 0 (back) - Main camera
@@ -516,8 +516,8 @@ popdroidcam list
 #   Camera 3 (back) - Telephoto
 
 # Use specific camera by ID
-popdroidcam start --camera-id 0    # Main back camera
-popdroidcam start --camera-id 2    # Wide angle (if available)
+camio start --camera-id 0    # Main back camera
+camio start --camera-id 2    # Wide angle (if available)
 ```
 
 > **Note**: `--camera` (back/front) uses the default lens. Use `--camera-id` for specific lens control.
@@ -528,16 +528,16 @@ Rotate the camera output to match your physical phone orientation:
 
 ```bash
 # No rotation (default)
-popdroidcam start --rotation 0
+camio start --rotation 0
 
 # Rotate 90° clockwise
-popdroidcam start --rotation 90
+camio start --rotation 90
 
 # Rotate 180° (upside down)
-popdroidcam start --rotation 180
+camio start --rotation 180
 
 # Rotate 270° (90° counter-clockwise)
-popdroidcam start --rotation 270
+camio start --rotation 270
 ```
 
 In the Desktop/Web/TUI interfaces, use the rotation dropdown or `Ctrl+T` shortcut.
@@ -548,13 +548,13 @@ Mirror (flip horizontally) the camera output, useful for front-facing cameras:
 
 ```bash
 # No mirroring (default)
-popdroidcam start --mirror off
+camio start --mirror off
 
 # Mirror horizontally
-popdroidcam start --mirror on
+camio start --mirror on
 
 # Combine with rotation
-popdroidcam start --mirror on --rotation 90
+camio start --mirror on --rotation 90
 ```
 
 In the Desktop/Web/TUI interfaces, use the mirror dropdown or `Ctrl+M` shortcut.
@@ -565,26 +565,26 @@ When multiple phones are connected, use `--device` to select which one:
 
 ```bash
 # List connected devices (shows model names)
-popdroidcam devices
+camio devices
 
 # Example output:
 #   SM E625F (192.168.1.94:40679) - device
 #   Pixel 7 (10BF54084E002ZB) - device
 
 # Start with specific device (USB)
-popdroidcam start --device 10BF54084E002ZB
+camio start --device 10BF54084E002ZB
 
 # Start with specific device (WiFi)
-popdroidcam start --device 192.168.1.100:5555
+camio start --device 192.168.1.100:5555
 ```
 
 ## Using in Apps
 
-After starting the stream, select **"PopDroidCam"** as your camera in:
+After starting the stream, select **"Camio"** as your camera in:
 
 - **Browser** (Chrome, Firefox) - video calls
 - **Zoom / Google Meet / Teams**
-- **OBS Studio** - Video Capture Device → PopDroidCam
+- **OBS Studio** - Video Capture Device → Camio
 - Any app that uses webcam
 
 ## Building Desktop Releases
@@ -615,7 +615,7 @@ Pushing a version tag matching `package.json`, such as `v1.1.3`, runs `.github/w
 
 | File/Directory | Description |
 |----------------|-------------|
-| `popdroidcam` | Main CLI command (bash) |
+| `camio` | Main CLI command (bash) |
 | `src/desktop/main.ts` | Desktop app main process (Electron) |
 | `src/desktop/preload.cts` | Electron preload script for IPC |
 | `src/desktop/renderer/` | Desktop app UI (HTML/CSS/JS) |
@@ -629,7 +629,7 @@ Pushing a version tag matching `package.json`, such as `v1.1.3`, runs `.github/w
 
 ## State Files
 
-PopDroidCam stores runtime state in `~/.local/state/popdroidcam/` on Linux and `%LOCALAPPDATA%\PopDroidCam\` on Windows:
+Camio stores runtime state in `~/.local/state/camio/` on Linux and `%LOCALAPPDATA%\Camio\` on Windows:
 
 | File | Purpose |
 |------|---------|
@@ -639,13 +639,13 @@ PopDroidCam stores runtime state in `~/.local/state/popdroidcam/` on Linux and `
 
 ## Troubleshooting
 
-### "PopDroidCam" not showing in apps
+### "Camio" not showing in apps
 
-On Windows, confirm the `PopDroidCam Camera` window is present, its OBS Window Capture source is visible, and OBS Virtual Camera is started. On Linux, check the V4L2 stream below.
+On Windows, confirm the `Camio Camera` window is present, its OBS Window Capture source is visible, and OBS Virtual Camera is started. On Linux, check the V4L2 stream below.
 
 1. Check stream is running:
    ```bash
-   popdroidcam status
+   camio status
    ```
 
 2. Ensure v4l2loopback is loaded:
@@ -655,7 +655,7 @@ On Windows, confirm the `PopDroidCam Camera` window is present, its OBS Window C
 
 3. If not loaded:
    ```bash
-   sudo modprobe v4l2loopback card_label="PopDroidCam" exclusive_caps=1
+   sudo modprobe v4l2loopback card_label="Camio" exclusive_caps=1
    ```
 
 4. Restart your video app after starting the stream
@@ -666,7 +666,7 @@ On Windows, confirm the `PopDroidCam Camera` window is present, its OBS Window C
 1. Enable USB debugging (Settings → Developer Options → USB debugging)
 2. Check connection:
    ```bash
-   popdroidcam devices
+   camio devices
    ```
 3. If "unauthorized", accept the prompt on your phone
 4. Try a different USB cable (some cables are charge-only)
@@ -674,8 +674,8 @@ On Windows, confirm the `PopDroidCam Camera` window is present, its OBS Window C
 
 **WiFi:**
 1. Enable Wireless debugging (Settings → Developer Options → Wireless debugging)
-2. Pair first time: `popdroidcam qr` or `popdroidcam pair <ip> <port> <code>`
-3. Connect: `popdroidcam connect <ip> <port>`
+2. Pair first time: `camio qr` or `camio pair <ip> <port> <code>`
+3. Connect: `camio connect <ip> <port>`
 4. Ensure phone and PC are on same network (same subnet)
 5. Check if firewall is blocking adb ports (5555, 5037)
 
@@ -704,7 +704,7 @@ If a custom resolution fails (e.g., 4080x3060), it's likely a **hardware encoder
 
 Check logs for details:
 ```bash
-cat ~/.local/state/popdroidcam/scrcpy.log
+cat ~/.local/state/camio/scrcpy.log
 ```
 
 ### Desktop app won't start
@@ -774,15 +774,15 @@ For full virtual webcam functionality, a native Linux installation is recommende
 ```
 
 1. **scrcpy 2.x** captures video from Android camera over USB/WiFi (no app needed on phone)
-2. **v4l2loopback** creates `PopDroidCam` on Linux; OBS Window Capture and OBS Virtual Camera provide Windows output
-3. **popdroidcam** manages the stream and provides CLI/TUI/Desktop/Web interfaces
+2. **v4l2loopback** creates `Camio` on Linux; OBS Window Capture and OBS Virtual Camera provide Windows output
+3. **camio** manages the stream and provides CLI/TUI/Desktop/Web interfaces
 
 ## Uninstall
 
 ### One-Line Uninstall
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/MaxySpark/PopDroidCam/main/uninstall-remote.sh | bash
+curl -fsSL https://raw.githubusercontent.com/arshsisodiya/camio/main/uninstall-remote.sh | bash
 ```
 
 ### Local Uninstall
@@ -794,8 +794,8 @@ If you have the source code:
 ```
 
 This removes:
-- Symlink from `~/.local/bin/popdroidcam`
-- State files from `~/.local/state/popdroidcam/`
+- Symlink from `~/.local/bin/camio`
+- State files from `~/.local/state/camio/`
 - Node modules
 - Build artifacts (keeps source code)
 

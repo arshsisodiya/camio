@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * QR Pairing for PopDroidCam
+ * QR Pairing for Camio
  * Generates QR code for wireless ADB pairing using mDNS discovery
  */
 
@@ -9,7 +9,7 @@ import dgram from "node:dgram";
 import QRCode from "qrcode";
 
 const SERVICE_TYPE = "_adb-tls-pairing._tcp.local.";
-const NAME = "popdroidcam";
+const NAME = "camio";
 const PASSWORD = Math.floor(100000 + Math.random() * 900000).toString();
 const QR_FORMAT = `WIFI:T:ADB;S:${NAME};P:${PASSWORD};;`;
 
@@ -222,7 +222,7 @@ async function discoverWithAvahi(): Promise<PairingResult> {
 }
 
 async function main(): Promise<number> {
-  console.log(`${BOLD}=== PopDroidCam QR Pairing ===${RESET}\n`);
+  console.log(`${BOLD}=== Camio QR Pairing ===${RESET}\n`);
   console.log("Scan this QR code with your phone:\n");
   console.log("  Phone → Settings → Developer Options → Wireless debugging");
   console.log("  → Pair device with QR code\n");
@@ -242,7 +242,7 @@ async function main(): Promise<number> {
   if (result.paired && result.deviceIp) {
     console.log(`\n${GREEN}Pairing complete!${RESET}`);
     console.log(`\nNow connect with:`);
-    console.log(`  ${CYAN}popdroidcam connect ${result.deviceIp} <port>${RESET}`);
+    console.log(`  ${CYAN}camio connect ${result.deviceIp} <port>${RESET}`);
     console.log(`\n(Get the port from Wireless debugging screen on phone)`);
     return 0;
   }

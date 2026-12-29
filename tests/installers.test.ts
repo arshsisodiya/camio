@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 test("Linux desktop launcher uses an installed package manager", () => {
-  const launcher = readFileSync("popdroidcam", "utf-8");
+  const launcher = readFileSync("camio", "utf-8");
   assert.match(launcher, /pnpm exec electron dist\/desktop\/main\.js/);
   assert.doesNotMatch(launcher, /npx electron/);
 });

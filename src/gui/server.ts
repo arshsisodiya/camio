@@ -229,7 +229,7 @@ async function handleRequest(req: Request): Promise<Response> {
 }
 
 // Start server
-console.log(`\n🎥 PopDroidCam GUI starting on http://${HOST}:${PORT}\n`);
+console.log(`\n🎥 Camio GUI starting on http://${HOST}:${PORT}\n`);
 
 const server = serve({
   port: PORT,

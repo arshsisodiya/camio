@@ -1,6 +1,6 @@
 #!/bin/bash
 
-STATE_DIR="$HOME/.local/state/popdroidcam"
+STATE_DIR="$HOME/.local/state/camio"
 PID_FILE="$STATE_DIR/pid"
 CONFIG_FILE="$STATE_DIR/config"
 
@@ -27,7 +27,7 @@ find_v4l2_device() {
     for name_file in /sys/devices/virtual/video4linux/video*/name; do
         if [ -f "$name_file" ]; then
             name=$(cat "$name_file" 2>/dev/null)
-            if [[ "$name" == *"PopDroidCam"* ]] || [[ "$name" == *"Android"* ]] || [[ "$name" == *"v4l2loopback"* ]]; then
+            if [[ "$name" == *"Camio"* ]] || [[ "$name" == *"Android"* ]] || [[ "$name" == *"v4l2loopback"* ]]; then
                 device=$(basename "$(dirname "$name_file")")
                 echo "/dev/$device"
                 return 0
@@ -40,7 +40,7 @@ find_v4l2_device() {
 ensure_v4l2loopback() {
     if ! lsmod | grep -q v4l2loopback; then
         echo -e "${YELLOW}Loading v4l2loopback module...${NC}"
-        sudo modprobe v4l2loopback card_label="PopDroidCam" exclusive_caps=1
+        sudo modprobe v4l2loopback card_label="Camio" exclusive_caps=1
         sleep 1
     fi
 }
@@ -79,7 +79,7 @@ get_battery_info() {
 cmd_start() {
     if is_running; then
         echo -e "${YELLOW}Camera already running (PID: $(cat "$PID_FILE"))${NC}"
-        echo "Use 'popdroidcam stop' to stop it first."
+        echo "Use 'camio stop' to stop it first."
         exit 1
     fi
 
@@ -258,7 +258,7 @@ cmd_start() {
         echo "started=$(date -Iseconds)" >> "$CONFIG_FILE"
         
         echo -e "${GREEN}✓ Camera started (PID: $pid)${NC}"
-        echo "Select 'PopDroidCam' in your video apps."
+        echo "Select 'Camio' in your video apps."
     else
         echo -e "${RED}✗ Failed to start camera${NC}"
         echo "Check logs: cat $STATE_DIR/scrcpy.log"
@@ -286,7 +286,7 @@ cmd_stop() {
 }
 
 cmd_status() {
-    echo -e "${CYAN}=== PopDroidCam Status ===${NC}"
+    echo -e "${CYAN}=== Camio Status ===${NC}"
     echo ""
 
     if is_running; then
@@ -437,7 +437,7 @@ cmd_connect() {
     local port="${2:-5555}"
     
     if [ -z "$ip" ]; then
-        echo -e "${RED}Usage: popdroidcam connect <ip> [port]${NC}"
+        echo -e "${RED}Usage: camio connect <ip> [port]${NC}"
         echo ""
         echo "To find your phone's IP and port:"
         echo "  1. Enable Wireless debugging (Settings → Developer Options → Wireless debugging)"
@@ -445,7 +445,7 @@ cmd_connect() {
         echo "  3. Note the IP address and Port shown"
         echo ""
         echo "Example:"
-        echo "  popdroidcam connect 192.168.1.100 5555"
+        echo "  camio connect 192.168.1.100 5555"
         exit 1
     fi
     
@@ -454,14 +454,14 @@ cmd_connect() {
     if adb connect "$ip:$port" 2>&1 | grep -q "connected"; then
         echo -e "${GREEN}✓ Connected to $ip:$port${NC}"
         echo ""
-        echo "Now you can use: popdroidcam start"
+        echo "Now you can use: camio start"
     else
         echo -e "${RED}✗ Failed to connect${NC}"
         echo ""
         echo "Troubleshooting:"
         echo "  1. Ensure phone and PC are on same WiFi network"
         echo "  2. Check Wireless debugging is enabled on phone"
-        echo "  3. Try pairing first: popdroidcam pair <ip> <port>"
+        echo "  3. Try pairing first: camio pair <ip> <port>"
         exit 1
     fi
 }
@@ -472,7 +472,7 @@ cmd_pair() {
     local code="$3"
     
     if [ -z "$ip" ] || [ -z "$port" ]; then
-        echo -e "${RED}Usage: popdroidcam pair <ip> <port> <code>${NC}"
+        echo -e "${RED}Usage: camio pair <ip> <port> <code>${NC}"
         echo ""
         echo "To pair your phone:"
         echo "  1. Enable Wireless debugging (Settings → Developer Options → Wireless debugging)"
@@ -480,13 +480,13 @@ cmd_pair() {
         echo "  3. Note the IP, Port, and Pairing code shown"
         echo ""
         echo "Example:"
-        echo "  popdroidcam pair 192.168.1.100 37123 123456"
+        echo "  camio pair 192.168.1.100 37123 123456"
         exit 1
     fi
     
     if [ -z "$code" ]; then
         echo -e "${RED}Error: Pairing code is required${NC}"
-        echo "Usage: popdroidcam pair <ip> <port> <code>"
+        echo "Usage: camio pair <ip> <port> <code>"
         exit 1
     fi
     
@@ -498,7 +498,7 @@ cmd_pair() {
     if echo "$output" | grep -qi "success\|paired"; then
         echo -e "${GREEN}✓ Paired successfully${NC}"
         echo ""
-        echo "Now connect with: popdroidcam connect <ip> <port>"
+        echo "Now connect with: camio connect <ip> <port>"
         echo "(Use the port from 'Wireless debugging' screen, not the pairing port)"
     else
         echo -e "${RED}✗ Pairing failed${NC}"
@@ -538,14 +538,14 @@ cmd_desktop() {
         bun run desktop:build
     fi
     
-    echo -e "${GREEN}Launching PopDroidCam Desktop...${NC}"
+    echo -e "${GREEN}Launching Camio Desktop...${NC}"
     pnpm exec electron dist/desktop/main.js
 }
 
 cmd_help() {
-    echo "PopDroidCam - Use Android phone as webcam"
+    echo "Camio - Use Android phone as webcam"
     echo ""
-    echo "Usage: popdroidcam [command] [options]"
+    echo "Usage: camio [command] [options]"
     echo ""
     echo "Commands:"
     echo "  (none)      Launch interactive TUI"
@@ -583,31 +583,31 @@ cmd_help() {
     echo "Camera selection:"
     echo "  Use --camera for simple back/front selection."
     echo "  Use --camera-id for specific lens (wide, ultrawide, telephoto)."
-    echo "  Run 'popdroidcam list' to see available camera IDs on your phone."
+    echo "  Run 'camio list' to see available camera IDs on your phone."
     echo ""
     echo "Wireless setup:"
     echo "  Option 1 - QR code (easiest):"
-    echo "    popdroidcam qr"
+    echo "    camio qr"
     echo "    Then scan with phone: Wireless debugging → Pair with QR code"
     echo ""
     echo "  Option 2 - Manual pairing:"
-    echo "    popdroidcam pair <ip> <pairing-port> <code>"
-    echo "    popdroidcam connect <ip> <port>"
+    echo "    camio pair <ip> <pairing-port> <code>"
+    echo "    camio connect <ip> <port>"
     echo ""
     echo "Examples:"
-    echo "  popdroidcam desktop                    # Launch desktop app"
-    echo "  popdroidcam start"
-    echo "  popdroidcam start --res 4k --fps 30"
-    echo "  popdroidcam start --quality ultra      # Best quality"
-    echo "  popdroidcam start --bitrate 20M        # Custom bitrate"
-    echo "  popdroidcam start --mirror on          # Mirror/flip horizontally"
-    echo "  popdroidcam start --zoom 2x            # 2x digital zoom"
-    echo "  popdroidcam start --camera-id 0        # Use specific camera lens"
-    echo "  popdroidcam start --camera-id 2        # Use another lens (e.g. wide)"
-    echo "  popdroidcam start --device 192.168.1.100:5555"
-    echo "  popdroidcam list                       # See available cameras"
-    echo "  popdroidcam qr"
-    echo "  popdroidcam stop"
+    echo "  camio desktop                    # Launch desktop app"
+    echo "  camio start"
+    echo "  camio start --res 4k --fps 30"
+    echo "  camio start --quality ultra      # Best quality"
+    echo "  camio start --bitrate 20M        # Custom bitrate"
+    echo "  camio start --mirror on          # Mirror/flip horizontally"
+    echo "  camio start --zoom 2x            # 2x digital zoom"
+    echo "  camio start --camera-id 0        # Use specific camera lens"
+    echo "  camio start --camera-id 2        # Use another lens (e.g. wide)"
+    echo "  camio start --device 192.168.1.100:5555"
+    echo "  camio list                       # See available cameras"
+    echo "  camio qr"
+    echo "  camio stop"
 }
 
 case "${1:-}" in
@@ -657,7 +657,7 @@ case "${1:-}" in
         ;;
     *)
         echo "Unknown command: $1"
-        echo "Run 'popdroidcam help' for usage."
+        echo "Run 'camio help' for usage."
         exit 1
         ;;
 esac

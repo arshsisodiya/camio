@@ -6,10 +6,10 @@ YELLOW='\033[1;33m'
 CYAN='\033[0;36m'
 NC='\033[0m'
 
-echo -e "${CYAN}=== PopDroidCam Uninstaller ===${NC}"
+echo -e "${CYAN}=== Camio Uninstaller ===${NC}"
 echo ""
 
-read -p "This will remove PopDroidCam. Continue? [y/N] " confirm
+read -p "This will remove Camio. Continue? [y/N] " confirm
 if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
     echo "Aborted."
     exit 0
@@ -22,18 +22,18 @@ pkill -f "scrcpy.*--video-source=camera" 2>/dev/null && echo "  Stopped scrcpy" 
 
 echo ""
 echo -e "${YELLOW}Removing symlink...${NC}"
-if [ -L "$HOME/.local/bin/popdroidcam" ]; then
-    rm -f "$HOME/.local/bin/popdroidcam"
-    echo -e "  ${GREEN}✓${NC} Removed ~/.local/bin/popdroidcam"
+if [ -L "$HOME/.local/bin/camio" ]; then
+    rm -f "$HOME/.local/bin/camio"
+    echo -e "  ${GREEN}✓${NC} Removed ~/.local/bin/camio"
 else
     echo "  Symlink not found"
 fi
 
 echo ""
 echo -e "${YELLOW}Removing state directory...${NC}"
-if [ -d "$HOME/.local/state/popdroidcam" ]; then
-    rm -rf "$HOME/.local/state/popdroidcam"
-    echo -e "  ${GREEN}✓${NC} Removed ~/.local/state/popdroidcam"
+if [ -d "$HOME/.local/state/camio" ]; then
+    rm -rf "$HOME/.local/state/camio"
+    echo -e "  ${GREEN}✓${NC} Removed ~/.local/state/camio"
 else
     echo "  State directory not found"
 fi

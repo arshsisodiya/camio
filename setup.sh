@@ -4,7 +4,7 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
-echo "=== PopDroidCam Setup ==="
+echo "=== Camio Setup ==="
 echo ""
 
 BUILD_SCRCPY=true
@@ -111,16 +111,16 @@ if [ "$BUILD_SCRCPY" = true ]; then
     cd "$SCRIPT_DIR"
 fi
 
-echo ">>> Installing popdroidcam command..."
+echo ">>> Installing camio command..."
 mkdir -p "$HOME/.local/bin"
-ln -sf "$SCRIPT_DIR/popdroidcam" "$HOME/.local/bin/popdroidcam"
+ln -sf "$SCRIPT_DIR/camio" "$HOME/.local/bin/camio"
 
 if [ -f "$SCRIPT_DIR/icon.png" ]; then
     echo ">>> Installing app icon..."
     mkdir -p "$HOME/.local/share/icons/hicolor/256x256/apps" "$HOME/.local/share/icons/hicolor/512x512/apps"
-    rm -f "$HOME/.local/share/icons/hicolor/scalable/apps/popdroidcam.svg"
-    cp "$SCRIPT_DIR/icon.png" "$HOME/.local/share/icons/hicolor/256x256/apps/popdroidcam.png"
-    cp "$SCRIPT_DIR/icon.png" "$HOME/.local/share/icons/hicolor/512x512/apps/popdroidcam.png"
+    rm -f "$HOME/.local/share/icons/hicolor/scalable/apps/camio.svg"
+    cp "$SCRIPT_DIR/icon.png" "$HOME/.local/share/icons/hicolor/256x256/apps/camio.png"
+    cp "$SCRIPT_DIR/icon.png" "$HOME/.local/share/icons/hicolor/512x512/apps/camio.png"
     if command -v gtk-update-icon-cache >/dev/null 2>&1; then
         gtk-update-icon-cache -f -t "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
     fi
@@ -132,11 +132,11 @@ if [[ ":$PATH:" != *":$HOME/.local/bin:"* ]]; then
     echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME/.bashrc"
     echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME/.zshrc" 2>/dev/null || true
     echo ""
-    echo "Run 'source ~/.bashrc' or restart your terminal to use 'popdroidcam' command."
+    echo "Run 'source ~/.bashrc' or restart your terminal to use 'camio' command."
 fi
 
 echo ">>> Loading v4l2loopback module..."
-if ! sudo modprobe v4l2loopback devices=3 card_label="PopDroidCam,PopDroidCam-2,PopDroidCam-Raw" exclusive_caps=1,1,1; then
+if ! sudo modprobe v4l2loopback devices=3 card_label="Camio,Camio-2,Camio-Raw" exclusive_caps=1,1,1; then
     echo "WARNING: v4l2loopback could not be loaded."
     echo "If the kernel was just updated, reboot and run this setup again."
 fi
@@ -149,11 +149,11 @@ echo ""
 echo "=== Setup Complete! ==="
 echo ""
 echo "Usage:"
-echo "  popdroidcam          - Launch interactive TUI"
-echo "  popdroidcam desktop  - Launch desktop GUI app"
-echo "  popdroidcam start    - Start camera in background"
-echo "  popdroidcam stop     - Stop camera"
-echo "  popdroidcam status   - Check status"
-echo "  popdroidcam help     - Show all commands"
+echo "  camio          - Launch interactive TUI"
+echo "  camio desktop  - Launch desktop GUI app"
+echo "  camio start    - Start camera in background"
+echo "  camio stop     - Stop camera"
+echo "  camio status   - Check status"
+echo "  camio help     - Show all commands"
 echo ""
-echo "If 'popdroidcam' command not found, run: source ~/.bashrc"
+echo "If 'camio' command not found, run: source ~/.bashrc"

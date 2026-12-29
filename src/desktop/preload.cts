@@ -5,6 +5,19 @@ contextBridge.exposeInMainWorld("electronAPI", {
   getCameras: (serial?: string) => ipcRenderer.invoke("get-cameras", serial),
   
   getStatus: () => ipcRenderer.invoke("get-status"),
+  getThermal: (serial?: string) => ipcRenderer.invoke("get-thermal", serial),
+  evaluateThermalGuard: (opts: {
+    serial?: string;
+    targetFps: number;
+    actualFps?: number | null;
+    droppedFrames?: number | null;
+    currentResolution: string;
+    availableResolutions: string[];
+    availableFps: string[];
+    currentQuality: string;
+    turnScreenOff: boolean;
+  }) => ipcRenderer.invoke("evaluate-thermal-guard", opts),
+  resetThermalGuard: () => ipcRenderer.invoke("reset-thermal-guard"),
   getRuntimeInfo: () => ipcRenderer.invoke("get-runtime-info"),
   startStream: (options: {
     cameraId: string;
@@ -149,6 +162,45 @@ declare global {
         logical?: string[];
       }>>;
       getStatus: () => Promise<{ running: boolean; pid: number | null; config: Record<string, string>; stats?: { fps: number; dropped: number } | null }>;
+      getThermal: (serial?: string) => Promise<{
+        temperatureC: number | null;
+        thermalStatus: number | null;
+        level: "normal" | "warm" | "hot" | "critical";
+        throttlingLabel: string;
+        updatedAt: number;
+      }>;
+      evaluateThermalGuard: (opts: {
+        serial?: string;
+        targetFps: number;
+        actualFps?: number | null;
+        droppedFrames?: number | null;
+        currentResolution: string;
+        availableResolutions: string[];
+        availableFps: string[];
+        currentQuality: string;
+        turnScreenOff: boolean;
+      }) => Promise<{
+        thermal: {
+          temperatureC: number | null;
+          thermalStatus: number | null;
+          level: "normal" | "warm" | "hot" | "critical";
+          throttlingLabel: string;
+          updatedAt: number;
+        } | null;
+        decision:
+          | { action: "none" }
+          | { action: "screen-off"; tier: 1; reason: string }
+          | {
+              action: "restart";
+              tier: 2 | 3;
+              resolution: string;
+              fps: string;
+              quality: string;
+              turnScreenOff: boolean;
+              reason: string;
+            };
+      }>;
+      resetThermalGuard: () => Promise<boolean>;
       setPowerMode: (opts: { stayAwake?: boolean; turnScreenOff?: boolean }) => Promise<boolean>;
       saveSnapshot: (dataUrl: string) => Promise<{ success: boolean; filePath?: string; fileName?: string; error?: string }>;
       getRuntimeInfo: () => Promise<{
@@ -175,7 +227,7 @@ declare global {
         highSpeed?: boolean;
         serial?: string;
         rotation?: "0" | "90" | "180" | "270";
-        quality?: "low" | "medium" | "high" | "ultra";
+        quality?: "low" | "medium" | "high" | "ultra" | "max";
         mirror?: "off" | "on";
         zoom?: string;
         panX?: number;
@@ -208,7 +260,7 @@ declare global {
         highSpeed?: boolean;
         serial?: string;
         rotation?: "0" | "90" | "180" | "270";
-        quality?: "low" | "medium" | "high" | "ultra";
+        quality?: "low" | "medium" | "high" | "ultra" | "max";
         mirror?: "off" | "on";
         zoom?: string;
         panX?: number;

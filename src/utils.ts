@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 import QRCode from "qrcode";
 
 export const PREFERRED_RESOLUTIONS = ["1920x1080", "1280x720", "1920x1440", "2560x1440", "3840x2160"];
-export const WINDOWS_CAPTURE_TITLE = "PopDroidCam Camera";
+export const WINDOWS_CAPTURE_TITLE = "Camio Camera";
 
 export type Rotation = "0" | "90" | "180" | "270";
 export const ROTATION_OPTIONS: Rotation[] = ["0", "90", "180", "270"];
@@ -37,14 +37,25 @@ export const ZOOM_FACTORS: Record<ZoomLevel, number> = {
   "4x": 4,
 };
 
-export type VideoQuality = "low" | "medium" | "high" | "ultra";
-export const VIDEO_QUALITY_OPTIONS: VideoQuality[] = ["low", "medium", "high", "ultra"];
+export type VideoQuality = "low" | "medium" | "high" | "ultra" | "max";
+export const VIDEO_QUALITY_OPTIONS: VideoQuality[] = ["low", "medium", "high", "ultra", "max"];
 export const VIDEO_QUALITY_BITRATES: Record<VideoQuality, string> = {
   low: "4M",
   medium: "8M",
   high: "16M",
   ultra: "32M",
+  max: "50M",
 };
+
+export type ThermalLevel = "normal" | "warm" | "hot" | "critical";
+
+export interface DeviceThermalInfo {
+  temperatureC: number | null;
+  thermalStatus: number | null;
+  level: ThermalLevel;
+  throttlingLabel: string;
+  updatedAt: number;
+}
 
 export interface Device {
   serial: string;
@@ -53,6 +64,8 @@ export interface Device {
   model?: string;
   battery?: number;
   charging?: boolean;
+  temperatureC?: number;
+  thermalLevel?: ThermalLevel;
 }
 
 export interface Camera {
@@ -149,6 +162,7 @@ export interface StartStreamOptions {
   aspectRatio?: AspectRatioMode;
   stayAwake?: boolean;
   turnScreenOff?: boolean;
+  videoCodec?: "h264" | "h265";
 }
 
 export interface LiveEffectsOptions {
@@ -231,8 +245,8 @@ export function getStatePaths(
   const paths = platform === "win32" ? win32 : posix;
   const localAppData = environment.LOCALAPPDATA?.trim();
   const directory = platform === "win32"
-    ? paths.join(localAppData || paths.join(home, "AppData", "Local"), "PopDroidCam")
-    : paths.join(home, ".local", "state", "popdroidcam");
+    ? paths.join(localAppData || paths.join(home, "AppData", "Local"), "Camio")
+    : paths.join(home, ".local", "state", "camio");
 
   return {
     directory,
@@ -301,7 +315,7 @@ export function resolveExecutable(
 ): string {
   const paths = platform === "win32" ? win32 : posix;
   const filename = platform === "win32" ? `${name}.exe` : name;
-  const configuredDirectory = environment.POPDROIDCAM_BIN_DIR?.trim();
+  const configuredDirectory = environment.CAMIO_BIN_DIR?.trim();
   if (configuredDirectory) {
     return paths.join(configuredDirectory, filename);
   }
@@ -351,6 +365,7 @@ export function isStartStreamOptions(value: unknown): value is StartStreamOption
   if (!isValidExtendedFxFields(value)) return false;
   if ("stayAwake" in value && value.stayAwake !== undefined && typeof value.stayAwake !== "boolean") return false;
   if ("turnScreenOff" in value && value.turnScreenOff !== undefined && typeof value.turnScreenOff !== "boolean") return false;
+  if ("videoCodec" in value && value.videoCodec !== undefined && value.videoCodec !== "h264" && value.videoCodec !== "h265") return false;
   return true;
 }
 
@@ -390,6 +405,7 @@ export function isLiveEffectsOptions(value: unknown): value is LiveEffectsOption
   if (!isValidExtendedFxFields(value as Record<string, unknown>)) return false;
   if ("stayAwake" in value && value.stayAwake !== undefined && typeof value.stayAwake !== "boolean") return false;
   if ("turnScreenOff" in value && value.turnScreenOff !== undefined && typeof value.turnScreenOff !== "boolean") return false;
+  if ("videoCodec" in value && value.videoCodec !== undefined && value.videoCodec !== "h264" && value.videoCodec !== "h265") return false;
   return true;
 }
 
@@ -409,12 +425,12 @@ export function findAllOutputV4l2LoopbackDevices(): string[] {
   try {
     const devices = listVirtualVideoDevices().filter(
       ({ name }) =>
-        name !== "PopDroidCam-Raw" &&
-        ((name.includes("PopDroidCam") && !name.includes("Raw")) || name.includes("Android") || name.includes("v4l2loopback")),
+        name !== "Camio-Raw" &&
+        ((name.includes("Camio") && !name.includes("Raw")) || name.includes("Android") || name.includes("v4l2loopback")),
     );
     devices.sort((a, b) => {
-      if (a.name === "PopDroidCam" && b.name !== "PopDroidCam") return -1;
-      if (b.name === "PopDroidCam" && a.name !== "PopDroidCam") return 1;
+      if (a.name === "Camio" && b.name !== "Camio") return -1;
+      if (b.name === "Camio" && a.name !== "Camio") return 1;
       return a.entry.localeCompare(b.entry, undefined, { numeric: true });
     });
     if (devices.length > 0) return devices.map(({ entry }) => `/dev/${entry}`);
@@ -430,7 +446,7 @@ export function findV4l2LoopbackDevice(): string {
 
 export function findRawV4l2LoopbackDevice(): string | null {
   try {
-    const raw = listVirtualVideoDevices().find(({ name }) => name === "PopDroidCam-Raw");
+    const raw = listVirtualVideoDevices().find(({ name }) => name === "Camio-Raw");
     return raw ? `/dev/${raw.entry}` : null;
   } catch {
     return null;
@@ -567,23 +583,307 @@ export function getRuntimeInfo(): RuntimeInfo {
   };
 }
 
-export function getBatteryInfo(serial?: string): { level: number; charging: boolean } | null {
+const THERMAL_STATUS_LABELS: Record<number, string> = {
+  0: "None",
+  1: "Light",
+  2: "Moderate",
+  3: "Severe",
+  4: "Critical",
+  5: "Emergency",
+  6: "Shutdown",
+};
+
+/** Parses `dumpsys battery` output for charge level, charging state, and temperature in °C. */
+export function parseBatteryDump(stdout: string): { level: number; charging: boolean; temperatureC?: number } | null {
+  const levelMatch = stdout.match(/level:\s*(\d+)/);
+  if (!levelMatch) return null;
+  const statusMatch = stdout.match(/status:\s*(\d+)/);
+  const tempMatch = stdout.match(/temperature:\s*(-?\d+)/);
+  let temperatureC: number | undefined;
+  if (tempMatch) {
+    const tenths = Number.parseInt(tempMatch[1], 10);
+    if (Number.isFinite(tenths) && tenths > -200 && tenths < 1200) {
+      temperatureC = Math.round(tenths) / 10;
+    }
+  }
+  return {
+    level: Number.parseInt(levelMatch[1], 10),
+    charging: statusMatch ? Number.parseInt(statusMatch[1], 10) === 2 : false,
+    ...(temperatureC !== undefined ? { temperatureC } : {}),
+  };
+}
+
+/** Parses `dumpsys thermalservice` output (Android 10+) for throttling status. */
+export function parseThermalServiceDump(stdout: string): { thermalStatus: number | null } {
+  const numericMatch = stdout.match(/(?:Current thermal status|mStatus)[=:\s]+(\d+)/i);
+  if (numericMatch) {
+    const status = Number.parseInt(numericMatch[1], 10);
+    if (Number.isFinite(status) && status >= 0 && status <= 6) {
+      return { thermalStatus: status };
+    }
+  }
+  const namedMatch = stdout.match(/THERMAL_STATUS_(NONE|LIGHT|MODERATE|SEVERE|CRITICAL|EMERGENCY|SHUTDOWN)/i);
+  if (namedMatch) {
+    const map: Record<string, number> = {
+      NONE: 0,
+      LIGHT: 1,
+      MODERATE: 2,
+      SEVERE: 3,
+      CRITICAL: 4,
+      EMERGENCY: 5,
+      SHUTDOWN: 6,
+    };
+    const status = map[namedMatch[1].toUpperCase()];
+    if (status !== undefined) return { thermalStatus: status };
+  }
+  return { thermalStatus: null };
+}
+
+/** Classifies device thermal severity from battery °C and Android thermal throttling status. */
+export function classifyThermalLevel(
+  temperatureC: number | null,
+  thermalStatus: number | null,
+): { level: ThermalLevel; throttlingLabel: string } {
+  const throttlingLabel = thermalStatus !== null ? (THERMAL_STATUS_LABELS[thermalStatus] ?? "Unknown") : "Unknown";
+  if ((temperatureC !== null && temperatureC >= 45) || (thermalStatus !== null && thermalStatus >= 3)) {
+    return { level: "critical", throttlingLabel };
+  }
+  if ((temperatureC !== null && temperatureC >= 43) || thermalStatus === 2) {
+    return { level: "hot", throttlingLabel };
+  }
+  if ((temperatureC !== null && temperatureC >= 40) || thermalStatus === 1) {
+    return { level: "warm", throttlingLabel };
+  }
+  return { level: "normal", throttlingLabel };
+}
+
+export function getBatteryInfo(serial?: string): { level: number; charging: boolean; temperatureC?: number } | null {
   try {
     const args = serial ? ["-s", serial, "shell", "dumpsys", "battery"] : ["shell", "dumpsys", "battery"];
     const result = spawnSync(resolveExecutable("adb"), args, { timeout: 3000, encoding: "utf-8", windowsHide: true });
     if (result.status !== 0) return null;
-
-    const levelMatch = result.stdout.match(/level:\s*(\d+)/);
-    const statusMatch = result.stdout.match(/status:\s*(\d+)/);
-    if (!levelMatch) return null;
-
-    return {
-      level: Number.parseInt(levelMatch[1], 10),
-      charging: statusMatch ? Number.parseInt(statusMatch[1], 10) === 2 : false,
-    };
+    return parseBatteryDump(result.stdout);
   } catch {
     return null;
   }
+}
+
+const thermalInfoCache = new Map<string, DeviceThermalInfo>();
+
+function execAdbAsync(args: string[], timeoutMs: number = 2500): Promise<string | null> {
+  return new Promise((resolve) => {
+    execFile(resolveExecutable("adb"), args, { timeout: timeoutMs, encoding: "utf-8", windowsHide: true }, (err, stdout) => {
+      if (err) {
+        resolve(null);
+        return;
+      }
+      resolve(stdout ?? "");
+    });
+  });
+}
+
+/** Fetches live battery temperature and Android thermalservice throttling status without blocking the event loop. */
+export async function getDeviceThermalInfo(serial?: string): Promise<DeviceThermalInfo> {
+  const cacheKey = serial || "__default__";
+  const now = Date.now();
+  const cached = thermalInfoCache.get(cacheKey);
+  if (cached && now - cached.updatedAt < 4000) {
+    return cached;
+  }
+
+  const prefix = serial ? ["-s", serial] : [];
+  const [batteryOut, thermalOut] = await Promise.all([
+    execAdbAsync([...prefix, "shell", "dumpsys", "battery"]),
+    execAdbAsync([...prefix, "shell", "dumpsys", "thermalservice"]),
+  ]);
+
+  const parsedBattery = batteryOut ? parseBatteryDump(batteryOut) : null;
+  const parsedThermal = thermalOut ? parseThermalServiceDump(thermalOut) : { thermalStatus: null };
+  const temperatureC = parsedBattery?.temperatureC ?? null;
+  const thermalStatus = parsedThermal.thermalStatus;
+  const { level, throttlingLabel } = classifyThermalLevel(temperatureC, thermalStatus);
+
+  const info: DeviceThermalInfo = {
+    temperatureC,
+    thermalStatus,
+    level,
+    throttlingLabel,
+    updatedAt: now,
+  };
+  thermalInfoCache.set(cacheKey, info);
+  return info;
+}
+
+export interface ThermalGuardState {
+  tier: 0 | 1 | 2 | 3;
+  consecutiveHot: number;
+  lastStepMs: number;
+}
+
+export interface ThermalGuardInput {
+  temperatureC: number | null;
+  thermalStatus: number | null;
+  actualFps: number | null;
+  targetFps: number;
+  droppedFrames: number | null;
+  currentResolution: string;
+  availableResolutions: string[];
+  availableFps: string[];
+  currentQuality: VideoQuality;
+  turnScreenOff: boolean;
+  nowMs: number;
+}
+
+export type ThermalGuardDecision =
+  | { action: "none" }
+  | { action: "screen-off"; tier: 1; reason: string }
+  | {
+      action: "restart";
+      tier: 2 | 3;
+      resolution: string;
+      fps: string;
+      quality: VideoQuality;
+      turnScreenOff: boolean;
+      reason: string;
+    };
+
+export function createThermalGuardState(): ThermalGuardState {
+  return { tier: 0, consecutiveHot: 0, lastStepMs: 0 };
+}
+
+const QUALITY_STEP_DOWN: Record<VideoQuality, VideoQuality> = {
+  max: "ultra",
+  ultra: "high",
+  high: "medium",
+  medium: "low",
+  low: "low",
+};
+
+function resolutionPixels(res: string): number {
+  const [w, h] = res.split("x").map((n) => Number.parseInt(n, 10));
+  return Number.isFinite(w) && Number.isFinite(h) ? w * h : 0;
+}
+
+function pickCoolerResolution(currentResolution: string, availableResolutions: string[]): string {
+  const currentPx = resolutionPixels(currentResolution);
+  if (currentPx <= 1280 * 720) return currentResolution;
+  if (availableResolutions.includes("1280x720")) return "1280x720";
+  const smaller = availableResolutions
+    .filter((r) => {
+      const px = resolutionPixels(r);
+      return px > 0 && px < currentPx;
+    })
+    .sort((a, b) => resolutionPixels(b) - resolutionPixels(a));
+  return smaller[0] ?? currentResolution;
+}
+
+/**
+ * Evaluates thermal telemetry + frame drop stats with hysteresis and cooldown
+ * to step down power/FPS/bitrate/resolution progressively without thrashing.
+ */
+export function evaluateThermalGuard(state: ThermalGuardState, input: ThermalGuardInput): ThermalGuardDecision {
+  const { level } = classifyThermalLevel(input.temperatureC, input.thermalStatus);
+  const fpsDroppingWhileWarm =
+    input.temperatureC !== null &&
+    input.temperatureC >= 40 &&
+    input.actualFps !== null &&
+    input.actualFps < input.targetFps * 0.85 &&
+    (input.droppedFrames ?? 0) > 0;
+
+  const isCritical = level === "critical";
+  const isHot = level === "hot" || fpsDroppingWhileWarm;
+  const isWarm = level === "warm" || isHot || isCritical;
+
+  if (!isWarm) {
+    state.consecutiveHot = 0;
+    if (input.temperatureC !== null && input.temperatureC < 38) {
+      state.tier = 0;
+    }
+    return { action: "none" };
+  }
+
+  // Tier 1: Zero-interruption Screen Off as soon as device gets warm
+  if (!input.turnScreenOff) {
+    state.tier = Math.max(state.tier, 1) as 0 | 1 | 2 | 3;
+    const tempText = input.temperatureC !== null ? `${input.temperatureC.toFixed(1)}°C` : "thermal throttling";
+    return {
+      action: "screen-off",
+      tier: 1,
+      reason: `Phone warm (${tempText}) — turned screen off to reduce heat.`,
+    };
+  }
+
+  if (!isHot && !isCritical) {
+    state.consecutiveHot = 0;
+    return { action: "none" };
+  }
+
+  state.consecutiveHot += 1;
+  // Require 2 consecutive hot/critical readings and 60s cooldown between restarts
+  if (state.consecutiveHot < 2 || input.nowMs - state.lastStepMs < 60_000) {
+    return { action: "none" };
+  }
+
+  const tempLabel = input.temperatureC !== null ? `${input.temperatureC.toFixed(1)}°C` : "high thermal load";
+
+  // Tier 3: Critical heat -> step down resolution to 720p (if higher), low bitrate, <=30fps
+  if (isCritical) {
+    const nextRes = pickCoolerResolution(input.currentResolution, input.availableResolutions);
+    const nextFps =
+      input.targetFps > 30 && input.availableFps.includes("30")
+        ? "30"
+        : input.targetFps > 24 && input.availableFps.includes("24")
+          ? "24"
+          : String(input.targetFps);
+    const nextQuality: VideoQuality = "low";
+    if (nextRes !== input.currentResolution || nextFps !== String(input.targetFps) || nextQuality !== input.currentQuality) {
+      state.tier = 3;
+      state.consecutiveHot = 0;
+      state.lastStepMs = input.nowMs;
+      return {
+        action: "restart",
+        tier: 3,
+        resolution: nextRes,
+        fps: nextFps,
+        quality: nextQuality,
+        turnScreenOff: true,
+        reason: `Critical heat (${tempLabel}) — stepped down to ${nextRes} @ ${nextFps}fps (${VIDEO_QUALITY_BITRATES[nextQuality]}bps).`,
+      };
+    }
+    return { action: "none" };
+  }
+
+  // Tier 2: Hot -> keep resolution (preserves virtual cam consumers), step down FPS & bitrate
+  let nextFps = String(input.targetFps);
+  let nextQuality: VideoQuality = input.currentQuality;
+
+  if (input.targetFps > 30 && input.availableFps.includes("30")) {
+    nextFps = "30";
+    if (nextQuality === "max" || nextQuality === "ultra") {
+      nextQuality = "high";
+    }
+  } else if (nextQuality !== "low") {
+    nextQuality = QUALITY_STEP_DOWN[nextQuality];
+  } else if (input.targetFps > 24 && input.availableFps.includes("24")) {
+    nextFps = "24";
+  }
+
+  if (nextFps !== String(input.targetFps) || nextQuality !== input.currentQuality) {
+    state.tier = 2;
+    state.consecutiveHot = 0;
+    state.lastStepMs = input.nowMs;
+    return {
+      action: "restart",
+      tier: 2,
+      resolution: input.currentResolution,
+      fps: nextFps,
+      quality: nextQuality,
+      turnScreenOff: true,
+      reason: `Phone hot (${tempLabel}) — stepped down to ${nextFps}fps · ${VIDEO_QUALITY_BITRATES[nextQuality]}bps to prevent frame drops.`,
+    };
+  }
+
+  return { action: "none" };
 }
 
 export function getDevices(): Device[] {
@@ -597,10 +897,14 @@ export function getDevices(): Device[] {
 
     const devices = parseAdbDevices(result.stdout).map((device) => {
       const batteryInfo = device.state === "device" ? getBatteryInfo(device.serial) : null;
+      const thermalLevel =
+        batteryInfo?.temperatureC !== undefined ? classifyThermalLevel(batteryInfo.temperatureC, null).level : undefined;
       return {
         ...device,
         battery: batteryInfo?.level,
         charging: batteryInfo?.charging,
+        ...(batteryInfo?.temperatureC !== undefined ? { temperatureC: batteryInfo.temperatureC } : {}),
+        ...(thermalLevel !== undefined ? { thermalLevel } : {}),
       };
     });
 
@@ -1347,7 +1651,7 @@ function sendMdnsQueries(socket: Socket, queries: Buffer[], localIps: string[]):
 }
 
 export function generateQrPairingCredentials(): { serviceName: string; password: string; payload: string } {
-  const serviceName = `popdroidcam-${randomBytes(4).toString("hex")}`;
+  const serviceName = `camio-${randomBytes(4).toString("hex")}`;
   const password = String(randomInt(100000, 1000000));
   const payload = `WIFI:T:ADB;S:${serviceName};P:${password};;`;
   return { serviceName, password, payload };
@@ -1944,6 +2248,9 @@ export function buildScrcpyCommand(
 
   const quality = options.quality ?? "high";
   const cameraFps = options.captureFps ?? options.fps;
+  const videoCodec = options.videoCodec ?? "h264";
+  const isUhd = resWidth * resHeight > 2560 * 1440;
+  const encoderFps = Math.max(1, Math.round(Number(cameraFps)));
   const args = [
     "--video-source=camera",
     `--camera-id=${options.cameraId}`,
@@ -1952,7 +2259,8 @@ export function buildScrcpyCommand(
     ...(options.captureFps && options.captureFps !== options.fps ? [`--max-fps=${options.fps}`] : []),
     ...(options.highSpeed ? ["--camera-high-speed"] : []),
     `--video-bit-rate=${VIDEO_QUALITY_BITRATES[quality]}`,
-    "--video-codec=h264",
+    `--video-codec=${videoCodec}`,
+    ...(isUhd ? [`--video-codec-options=frame-rate=${encoderFps}`] : []),
     "--no-audio",
   ];
 
@@ -2016,7 +2324,13 @@ function waitForStartup(child: ChildProcess, logPath: string, timeoutMs: number)
     };
     poller = setInterval(() => {
       try {
-        if (isStartupReadyLog(readFileSync(logPath, "utf-8"), process.platform)) finish(null);
+        const log = readFileSync(logPath, "utf-8");
+        const lower = log.toLowerCase();
+        if (lower.includes("capture/encoding error") || lower.includes("illegalstateexception") || lower.includes("camera capture failed")) {
+          finish("The phone video encoder failed at this resolution/FPS. Check the log for details.");
+          return;
+        }
+        if (isStartupReadyLog(log, process.platform)) finish(null);
       } catch {
         // The log may not be readable until scrcpy initializes it.
       }
@@ -2117,6 +2431,9 @@ export function describeStartupFailure(log: string, fallback: string): string {
   if (normalized.includes("high speed") || normalized.includes("high-speed")) {
     return "High-speed mode is not supported for this camera or resolution. Disable High-Speed mode or choose a supported FPS/resolution.";
   }
+  if (normalized.includes("capture/encoding error") || normalized.includes("illegalstateexception") || normalized.includes("camera capture failed")) {
+    return "The phone video encoder failed at this resolution/FPS (some phones cannot encode 4K H.264 over Camera2). Try 1920x1080 or 2560x1440 at 30 fps, or switch camera lenses.";
+  }
   if (normalized.includes("encoder") && (normalized.includes("failed") || normalized.includes("error"))) {
     return "The phone could not start its video encoder. Try 1280x720 at 30 fps or switch to another camera lens.";
   }
@@ -2124,7 +2441,7 @@ export function describeStartupFailure(log: string, fallback: string): string {
     return "The phone video encoder failed for this camera/resolution. Try 1280x720 at 30 fps or switch to another lens.";
   }
   if (normalized.includes("v4l2") && (normalized.includes("busy") || normalized.includes("permission denied") || normalized.includes("could not open"))) {
-    return "Virtual webcam device is busy or inaccessible. Close apps using PopDroidCam (OBS, Zoom, browser) or reload v4l2loopback, then try again.";
+    return "Virtual webcam device is busy or inaccessible. Close apps using Camio (OBS, Zoom, browser) or reload v4l2loopback, then try again.";
   }
   if (normalized.includes("address already in use") || (normalized.includes("adb") && normalized.includes("forward") && normalized.includes("error"))) {
     return "ADB port forwarding failed. Disconnect stale wireless/USB sessions or restart ADB, then try again.";
@@ -2139,8 +2456,8 @@ let activeFxProcess: ChildProcess | null = null;
 function getFxPaths() {
   const paths = getStatePaths();
   return {
-    binary: join(dirname(fileURLToPath(import.meta.url)), "..", "..", "bin", "popdroidcam-fx"),
-    devBinary: join(dirname(fileURLToPath(import.meta.url)), "..", "bin", "popdroidcam-fx"),
+    binary: join(dirname(fileURLToPath(import.meta.url)), "..", "..", "bin", "camio-fx"),
+    devBinary: join(dirname(fileURLToPath(import.meta.url)), "..", "bin", "camio-fx"),
     pid: join(paths.directory, "fx.pid"),
     config: join(paths.directory, "fx.conf"),
     log: join(paths.directory, "fx.log"),
@@ -2175,7 +2492,7 @@ function resolveFxBinary(): string | null {
   const fx = getFxPaths();
   if (existsSync(fx.binary)) return fx.binary;
   if (existsSync(fx.devBinary)) return fx.devBinary;
-  const cwdBin = join(process.cwd(), "bin", "popdroidcam-fx");
+  const cwdBin = join(process.cwd(), "bin", "camio-fx");
   return existsSync(cwdBin) ? cwdBin : null;
 }
 
@@ -2436,7 +2753,7 @@ function clearControlForward(): void {
 }
 
 function parseControlSocketFromLog(logText: string): string | null {
-  const match = logText.match(/PopDroidCam control socket:\s*([A-Za-z0-9_.-]+)/);
+  const match = logText.match(/(?:Camio|PopDroidCam) control socket:\s*([A-Za-z0-9_.-]+)/);
   return match ? match[1] : null;
 }
 
@@ -2768,9 +3085,32 @@ async function startStreamOnce(options: StartStreamOptions, keepFxOnFailure: boo
   }
 }
 
+function isUhdResolution(resolution: string): boolean {
+  const match = resolution.match(/^(\d+)x(\d+)$/);
+  if (!match) return false;
+  return Number(match[1]) * Number(match[2]) > 2560 * 1440;
+}
+
+function isEncoderFailureError(error?: string): boolean {
+  if (!error) return false;
+  const lower = error.toLowerCase();
+  return (
+    lower.includes("video encoder") ||
+    lower.includes("capture/encoding error") ||
+    lower.includes("illegalstateexception") ||
+    lower.includes("camera capture failed")
+  );
+}
+
 async function startStreamWithAutoClose(options: StartStreamOptions, keepFxOnFailure: boolean = false): Promise<StartStreamResult> {
   const first = await startStreamOnce(options, keepFxOnFailure);
   if (first.success) return { success: true, pid: first.pid };
+
+  if (!first.cameraInUse && !stopRequested && (options.videoCodec ?? "h264") === "h264" && isUhdResolution(options.resolution) && isEncoderFailureError(first.error)) {
+    const hevcRetry = await startStreamOnce({ ...options, videoCodec: "h265" }, keepFxOnFailure);
+    if (hevcRetry.success) return { success: true, pid: hevcRetry.pid };
+    return { success: false, error: first.error || hevcRetry.error };
+  }
 
   if (first.cameraInUse && first.serial && !stopRequested) {
     const { stopped, failed } = await forceStopActiveCameraAppsAsync(first.serial);
@@ -3003,7 +3343,7 @@ export function getVirtualCameraConsumers(devicePath?: string): string[] {
   }
   lastConsumerCheckMs = now;
   const consumers = new Set<string>();
-  const ignored = new Set(["popdroidcam-fx", "scrcpy", "electron", "node"]);
+  const ignored = new Set(["camio-fx", "scrcpy", "electron", "node"]);
   try {
     const pids = readdirSync("/proc");
     for (const pid of pids) {

@@ -36,6 +36,10 @@ import {
   isLiveEffectsOptions,
   isStartStreamOptions,
   watchAdbDevices,
+  getDeviceThermalInfo,
+  createThermalGuardState,
+  evaluateThermalGuard,
+  type VideoQuality,
 } from "../utils.js";
 
 // ESM polyfill for __dirname
@@ -82,7 +86,7 @@ function createWindow() {
     height: 750,
     minWidth: 900,
     minHeight: 600,
-    title: "PopDroidCam",
+    title: "Camio",
     backgroundColor: "#09090b",
     ...(appIcon ? { icon: appIcon } : {}),
     webPreferences: {
@@ -109,12 +113,12 @@ function createWindow() {
     const streamActive = isRunning() !== null;
     void dialog.showMessageBox(mainWindow, {
       type: "question",
-      title: "Close PopDroidCam",
-      message: "How would you like to close PopDroidCam?",
+      title: "Close Camio",
+      message: "How would you like to close Camio?",
       detail: streamActive
         ? "Your camera stream is currently live. You can keep it running in the system tray or quit and stop the camera."
-        : "You can keep PopDroidCam running in the system tray for quick access or quit completely.",
-      buttons: ["Keep in Background", "Quit PopDroidCam", "Cancel"],
+        : "You can keep Camio running in the system tray for quick access or quit completely.",
+      buttons: ["Keep in Background", "Quit Camio", "Cancel"],
       defaultId: 0,
       cancelId: 2,
       noLink: true,
@@ -154,7 +158,7 @@ function updateTrayMenu() {
     { label: statusLabel, enabled: false },
     { type: "separator" },
     {
-      label: "Open PopDroidCam",
+      label: "Open Camio",
       click: () => showMainWindow(),
     },
     { type: "separator" },
@@ -201,7 +205,7 @@ function updateTrayMenu() {
     },
   ]);
 
-  tray.setToolTip(running ? `PopDroidCam — ${statusLabel}` : "PopDroidCam");
+  tray.setToolTip(running ? `Camio — ${statusLabel}` : "Camio");
   tray.setContextMenu(contextMenu);
 }
 
@@ -248,12 +252,68 @@ function setupIPC() {
     return getCameraSizes(serial);
   });
 
+  let thermalGuardState = createThermalGuardState();
+
   ipcMain.handle("get-status", () => {
     const pid = isRunning();
     const config = getCurrentConfig();
     const stats = pid !== null ? getFxStats() : null;
     const consumers = pid !== null ? getVirtualCameraConsumers(config.device) : [];
     return { running: pid !== null, pid, config, stats, consumers };
+  });
+
+  ipcMain.handle("get-thermal", async (_event: Electron.IpcMainInvokeEvent, serial?: unknown) => {
+    const cleanSerial = typeof serial === "string" && serial.trim() ? serial.trim() : undefined;
+    return getDeviceThermalInfo(cleanSerial);
+  });
+
+  ipcMain.handle("evaluate-thermal-guard", async (_event: Electron.IpcMainInvokeEvent, opts: unknown) => {
+    if (typeof opts !== "object" || opts === null) return { thermal: null, decision: { action: "none" } };
+    const record = opts as Record<string, unknown>;
+    const serial = typeof record.serial === "string" && record.serial.trim() ? record.serial.trim() : undefined;
+    const thermal = await getDeviceThermalInfo(serial);
+    const stats = getFxStats();
+    const targetFps = typeof record.targetFps === "number" && Number.isFinite(record.targetFps) ? record.targetFps : 30;
+    const actualFps =
+      stats && typeof stats.fps === "number"
+        ? stats.fps
+        : typeof record.actualFps === "number" && Number.isFinite(record.actualFps)
+          ? record.actualFps
+          : null;
+    const droppedFrames =
+      stats && typeof stats.dropped === "number"
+        ? stats.dropped
+        : typeof record.droppedFrames === "number" && Number.isFinite(record.droppedFrames)
+          ? record.droppedFrames
+          : null;
+    const currentResolution = typeof record.currentResolution === "string" ? record.currentResolution : "1920x1080";
+    const availableResolutions = Array.isArray(record.availableResolutions)
+      ? record.availableResolutions.filter((r): r is string => typeof r === "string")
+      : [];
+    const availableFps = Array.isArray(record.availableFps)
+      ? record.availableFps.filter((f): f is string => typeof f === "string")
+      : [];
+    const currentQuality = (typeof record.currentQuality === "string" ? record.currentQuality : "high") as VideoQuality;
+    const turnScreenOff = Boolean(record.turnScreenOff);
+    const decision = evaluateThermalGuard(thermalGuardState, {
+      temperatureC: thermal.temperatureC,
+      thermalStatus: thermal.thermalStatus,
+      actualFps,
+      targetFps,
+      droppedFrames,
+      currentResolution,
+      availableResolutions,
+      availableFps,
+      currentQuality,
+      turnScreenOff,
+      nowMs: Date.now(),
+    });
+    return { thermal, decision };
+  });
+
+  ipcMain.handle("reset-thermal-guard", () => {
+    thermalGuardState = createThermalGuardState();
+    return true;
   });
 
   let savedWindowBounds: Electron.Rectangle | null = null;
@@ -294,12 +354,12 @@ function setupIPC() {
     }
     try {
       const picturesDir = app.getPath("pictures") || app.getPath("downloads");
-      const outDir = join(picturesDir, "PopDroidCam");
+      const outDir = join(picturesDir, "Camio");
       mkdirSync(outDir, { recursive: true });
       const now = new Date();
       const pad = (n: number) => String(n).padStart(2, "0");
       const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
-      const fileName = `PopDroidCam_${stamp}.png`;
+      const fileName = `Camio_${stamp}.png`;
       const filePath = join(outDir, fileName);
       const pngBuffer = Buffer.from(base64, "base64");
       if (pngBuffer.length === 0) {
@@ -325,12 +385,12 @@ function setupIPC() {
 
     try {
       const videosDir = app.getPath("videos") || app.getPath("downloads");
-      const outDir = join(videosDir, "PopDroidCam");
+      const outDir = join(videosDir, "Camio");
       mkdirSync(outDir, { recursive: true });
       const now = new Date();
       const pad = (n: number) => String(n).padStart(2, "0");
       const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
-      const fileName = `PopDroidCam_${stamp}.${safeExt}`;
+      const fileName = `Camio_${stamp}.${safeExt}`;
       const filePath = join(outDir, fileName);
 
       if (safeExt === "webm") {
@@ -339,7 +399,7 @@ function setupIPC() {
       }
 
       const execFileAsync = promisify(execFile);
-      const tmpWebm = join(tmpdir(), `popdroidcam-rec-${Date.now()}.webm`);
+      const tmpWebm = join(tmpdir(), `camio-rec-${Date.now()}.webm`);
       writeFileSync(tmpWebm, Buffer.from(data));
       try {
         const ffArgs = safeExt === "mkv"
@@ -365,6 +425,7 @@ function setupIPC() {
 
   ipcMain.handle("start-stream", async (_event: Electron.IpcMainInvokeEvent, options: unknown) => {
     if (!isStartStreamOptions(options)) return { success: false, error: "Invalid stream options" };
+    thermalGuardState = createThermalGuardState();
     const res = await startStream(options);
     updateTrayMenu();
     return res;
@@ -391,6 +452,7 @@ function setupIPC() {
   });
 
   ipcMain.handle("stop-stream", () => {
+    thermalGuardState = createThermalGuardState();
     const res = stopStream();
     updateTrayMenu();
     return res;
@@ -543,10 +605,10 @@ function startFxPreviewClient(): Promise<boolean> {
 }
 
 // App lifecycle
-app.setName("PopDroidCam");
+app.setName("Camio");
 const setDesktopName = Reflect.get(app, "setDesktopName");
 if (process.platform === "linux" && typeof setDesktopName === "function") {
-  setDesktopName.call(app, "popdroidcam.desktop");
+  setDesktopName.call(app, "camio.desktop");
 }
 
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
@@ -598,4 +660,12 @@ app.on("before-quit", () => {
   cancelQrPairing();
   stopStream();
   adbDisconnect();
+});
+
+process.on("uncaughtException", (err) => {
+  console.error("[Camio] Uncaught exception:", err);
+});
+
+process.on("unhandledRejection", (reason) => {
+  console.error("[Camio] Unhandled rejection:", reason);
 });
