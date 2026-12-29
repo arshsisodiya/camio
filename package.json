@@ -98,7 +98,7 @@
       "description": "Camo Studio alternative for Linux — turn your Android phone into a high-quality studio webcam over USB or WiFi."
     },
     "rpm": {
-      "compression": "gz"
+      "compression": "xz"
     },
     "win": {
       "icon": "icon.png",
