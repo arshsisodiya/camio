@@ -104,6 +104,8 @@ jobs:
           pnpm run typecheck
 
       - name: Build Linux release packages
+        env:
+          DEBUG: electron-builder
         run: pnpm run dist:linux
 
       - name: List generated Linux artifacts

@@ -58,6 +58,7 @@
     "files": [
       "dist/**/*",
       "icon.png",
+      "icon-light.png",
       "LICENSE",
       "THIRD_PARTY_NOTICES.md"
     ],
@@ -95,6 +96,9 @@
       "maintainer": "Camio",
       "synopsis": "Use your Android phone as a studio webcam",
       "description": "Camo Studio alternative for Linux — turn your Android phone into a high-quality studio webcam over USB or WiFi."
+    },
+    "rpm": {
+      "compression": "gzip"
     },
     "win": {
       "icon": "icon.png",
