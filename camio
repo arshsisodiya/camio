@@ -27,7 +27,11 @@ find_v4l2_device() {
     for name_file in /sys/devices/virtual/video4linux/video*/name; do
         if [ -f "$name_file" ]; then
             name=$(cat "$name_file" 2>/dev/null)
-            if [[ "$name" == *"Camio"* ]] || [[ "$name" == *"Android"* ]] || [[ "$name" == *"v4l2loopback"* ]]; then
+            if { [[ "$name" == *"Camio"* ]] || [[ "$name" == *"PopDroidCam"* ]]; } && [[ "$name" != *"Raw"* ]]; then
+                device=$(basename "$(dirname "$name_file")")
+                echo "/dev/$device"
+                return 0
+            elif [[ "$name" == *"Android"* ]] || [[ "$name" == *"v4l2loopback"* ]]; then
                 device=$(basename "$(dirname "$name_file")")
                 echo "/dev/$device"
                 return 0

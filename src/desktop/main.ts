@@ -1,5 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, Tray, nativeImage } from "electron";
-import { existsSync, mkdirSync, unlinkSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "fs";
 import { execFile } from "child_process";
 import { createConnection, Socket } from "net";
 import { tmpdir } from "os";
@@ -8,6 +8,7 @@ import { fileURLToPath } from "url";
 import { promisify } from "util";
 import {
   getDevices,
+  getDevicesAsync,
   getCameraSizes,
   startStream,
   restartStream,
@@ -30,7 +31,8 @@ import {
   startQrPairing,
   getQrPairingStatus,
   cancelQrPairing,
-  getRuntimeInfo,
+  getRuntimeInfoAsync,
+  getStatePaths,
   measureWirelessLatency,
   getFxPreviewSocketPath,
   isLiveEffectsOptions,
@@ -55,9 +57,43 @@ let stopDeviceWatcher: (() => void) | null = null;
 
 const isDev = process.env.NODE_ENV === "development";
 type AppTheme = "dark" | "light";
-let currentTheme: AppTheme = "dark";
+
+const THEME_BG_COLOR: Record<AppTheme, string> = {
+  dark: "#090D19",
+  light: "#F8FAFF",
+};
+
+function getThemeFilePath(): string {
+  return join(getStatePaths().directory, "theme");
+}
+
+function loadSavedTheme(): AppTheme {
+  try {
+    const raw = readFileSync(getThemeFilePath(), "utf-8").trim();
+    return raw === "light" ? "light" : "dark";
+  } catch {
+    return "dark";
+  }
+}
+
+function saveTheme(theme: AppTheme): void {
+  try {
+    const dir = getStatePaths().directory;
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(getThemeFilePath(), theme, "utf-8");
+  } catch {
+    // Ignore theme persistence errors
+  }
+}
+
+let currentTheme: AppTheme = loadSavedTheme();
+const iconCache: Partial<Record<AppTheme, Electron.NativeImage>> = {};
+const trayIconCache: Partial<Record<AppTheme, Electron.NativeImage>> = {};
 
 function getAppIcon(theme: AppTheme = currentTheme): Electron.NativeImage | undefined {
+  const cached = iconCache[theme];
+  if (cached) return cached;
+
   const fileName = theme === "light" ? "icon-light.png" : "icon.png";
   const candidates = [
     join(__dirname, fileName),
@@ -69,22 +105,41 @@ function getAppIcon(theme: AppTheme = currentTheme): Electron.NativeImage | unde
   for (const candidate of candidates) {
     if (existsSync(candidate)) {
       const img = nativeImage.createFromPath(candidate);
-      if (!img.isEmpty()) return img;
+      if (!img.isEmpty()) {
+        iconCache[theme] = img;
+        return img;
+      }
     }
   }
   return undefined;
 }
 
+function getTrayIcon(theme: AppTheme = currentTheme): Electron.NativeImage | undefined {
+  const cached = trayIconCache[theme];
+  if (cached) return cached;
+
+  const appIcon = getAppIcon(theme);
+  if (!appIcon) return undefined;
+  const traySize = process.platform === "linux" ? 22 : 16;
+  const resized = appIcon.resize({ width: traySize, height: traySize });
+  trayIconCache[theme] = resized;
+  return resized;
+}
+
 function applyAppIcon(theme: AppTheme) {
+  if (theme === currentTheme) return;
   currentTheme = theme;
+  saveTheme(theme);
+
   const appIcon = getAppIcon(theme);
   if (!appIcon) return;
   if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.setBackgroundColor(THEME_BG_COLOR[theme]);
     mainWindow.setIcon(appIcon);
   }
   if (tray && !tray.isDestroyed()) {
-    const traySize = process.platform === "linux" ? 22 : 16;
-    tray.setImage(appIcon.resize({ width: traySize, height: traySize }));
+    const trayIcon = getTrayIcon(theme);
+    if (trayIcon) tray.setImage(trayIcon);
   }
   if (app.dock) {
     app.dock.setIcon(appIcon);
@@ -108,8 +163,9 @@ function createWindow() {
     height: 750,
     minWidth: 900,
     minHeight: 600,
+    show: false,
     title: "Camio",
-    backgroundColor: "#09090b",
+    backgroundColor: THEME_BG_COLOR[currentTheme],
     ...(appIcon ? { icon: appIcon } : {}),
     webPreferences: {
       nodeIntegration: false,
@@ -118,14 +174,18 @@ function createWindow() {
     },
   });
 
+  mainWindow.once("ready-to-show", () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.show();
+    }
+    if (isDev && mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDevToolsOpened()) {
+      mainWindow.webContents.openDevTools();
+    }
+  });
+
   // Load the HTML file
   const htmlPath = join(__dirname, "renderer/index.html");
-  if (isDev) {
-    mainWindow.loadFile(htmlPath);
-    mainWindow.webContents.openDevTools();
-  } else {
-    mainWindow.loadFile(htmlPath);
-  }
+  mainWindow.loadFile(htmlPath);
 
   mainWindow.on("close", (event) => {
     if (isQuitting || !tray) return;
@@ -232,11 +292,10 @@ function updateTrayMenu() {
 }
 
 function createTray() {
-  const appIcon = getAppIcon();
+  const cachedTrayIcon = getTrayIcon();
   let icon: Electron.NativeImage;
-  if (appIcon) {
-    const traySize = process.platform === "linux" ? 22 : 16;
-    icon = appIcon.resize({ width: traySize, height: traySize });
+  if (cachedTrayIcon) {
+    icon = cachedTrayIcon;
   } else {
     const size = 16;
     const bitmap = Buffer.alloc(size * size * 4);
@@ -263,11 +322,17 @@ function createTray() {
 
 // IPC Handlers - expose utils to renderer
 function setupIPC() {
-  ipcMain.handle("get-devices", async () => {
-    if (!suppressAutoConnect) {
-      await autoConnectWirelessDevicesAsync();
-    }
-    return getDevices();
+  let autoConnectPromise: Promise<string[]> | null = null;
+  const triggerBackgroundAutoConnect = () => {
+    if (suppressAutoConnect || autoConnectPromise) return;
+    autoConnectPromise = autoConnectWirelessDevicesAsync().finally(() => {
+      autoConnectPromise = null;
+    });
+  };
+
+  ipcMain.handle("get-devices", () => {
+    triggerBackgroundAutoConnect();
+    return getDevicesAsync();
   });
 
   ipcMain.handle("get-cameras", (_event: Electron.IpcMainInvokeEvent, serial?: string) => {
@@ -449,7 +514,7 @@ function setupIPC() {
     }
   });
 
-  ipcMain.handle("get-runtime-info", () => getRuntimeInfo());
+  ipcMain.handle("get-runtime-info", () => getRuntimeInfoAsync());
 
   ipcMain.handle("start-stream", async (_event: Electron.IpcMainInvokeEvent, options: unknown) => {
     if (!isStartStreamOptions(options)) return { success: false, error: "Invalid stream options" };
@@ -655,12 +720,21 @@ if (!gotSingleInstanceLock) {
     }
     setupIPC();
     createWindow();
-    createTray();
-    stopDeviceWatcher = watchAdbDevices((devices) => {
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send("devices-changed", devices);
+    const startBackgroundServices = () => {
+      if (!tray) createTray();
+      if (!stopDeviceWatcher) {
+        stopDeviceWatcher = watchAdbDevices((devices) => {
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send("devices-changed", devices);
+          }
+        });
       }
-    });
+    };
+    if (mainWindow) {
+      mainWindow.once("ready-to-show", startBackgroundServices);
+    } else {
+      startBackgroundServices();
+    }
 
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) {

@@ -426,11 +426,19 @@ export function findAllOutputV4l2LoopbackDevices(): string[] {
     const devices = listVirtualVideoDevices().filter(
       ({ name }) =>
         name !== "Camio-Raw" &&
-        ((name.includes("Camio") && !name.includes("Raw")) || name.includes("Android") || name.includes("v4l2loopback")),
+        name !== "PopDroidCam-Raw" &&
+        (((name.includes("Camio") || name.includes("PopDroidCam")) && !name.includes("Raw")) ||
+          name.includes("Android") ||
+          name.includes("v4l2loopback")),
     );
     devices.sort((a, b) => {
-      if (a.name === "Camio" && b.name !== "Camio") return -1;
-      if (b.name === "Camio" && a.name !== "Camio") return 1;
+      const rank = (name: string): number => {
+        if (name === "Camio") return 0;
+        if (name === "PopDroidCam") return 1;
+        return 2;
+      };
+      const rankDiff = rank(a.name) - rank(b.name);
+      if (rankDiff !== 0) return rankDiff;
       return a.entry.localeCompare(b.entry, undefined, { numeric: true });
     });
     if (devices.length > 0) return devices.map(({ entry }) => `/dev/${entry}`);
@@ -446,7 +454,10 @@ export function findV4l2LoopbackDevice(): string {
 
 export function findRawV4l2LoopbackDevice(): string | null {
   try {
-    const raw = listVirtualVideoDevices().find(({ name }) => name === "Camio-Raw");
+    const devices = listVirtualVideoDevices();
+    const raw =
+      devices.find(({ name }) => name === "Camio-Raw") ??
+      devices.find(({ name }) => name === "PopDroidCam-Raw");
     return raw ? `/dev/${raw.entry}` : null;
   } catch {
     return null;
@@ -583,6 +594,34 @@ export function getRuntimeInfo(): RuntimeInfo {
   };
 }
 
+function checkDependencyAsync(name: "adb" | "scrcpy"): Promise<DependencyStatus> {
+  const executable = resolveExecutable(name);
+  const args = name === "adb" ? ["version"] : ["--version"];
+  return new Promise((resolve) => {
+    execFile(executable, args, { timeout: 5000, encoding: "utf-8", windowsHide: true }, (err) => {
+      resolve({ available: !err, executable });
+    });
+  });
+}
+
+/** Non-blocking version of `getRuntimeInfo` for Electron startup. */
+export async function getRuntimeInfoAsync(): Promise<RuntimeInfo> {
+  const windows = process.platform === "win32";
+  const [adb, scrcpy] = await Promise.all([
+    checkDependencyAsync("adb"),
+    checkDependencyAsync("scrcpy"),
+  ]);
+  return {
+    platform: process.platform,
+    output: windows ? "obs" : "v4l2",
+    fxPreview: !windows && Boolean(findRawV4l2LoopbackDevice() && resolveFxBinary()),
+    captureTitle: windows ? WINDOWS_CAPTURE_TITLE : undefined,
+    obsInstalled: windows ? isObsInstalled() : undefined,
+    stateDirectory: getStatePaths().directory,
+    dependencies: { adb, scrcpy },
+  };
+}
+
 const THERMAL_STATUS_LABELS: Record<number, string> = {
   0: "None",
   1: "Light",
@@ -666,6 +705,12 @@ export function getBatteryInfo(serial?: string): { level: number; charging: bool
   } catch {
     return null;
   }
+}
+
+async function getBatteryInfoAsync(serial?: string): Promise<{ level: number; charging: boolean; temperatureC?: number } | null> {
+  const args = serial ? ["-s", serial, "shell", "dumpsys", "battery"] : ["shell", "dumpsys", "battery"];
+  const stdout = await execAdbAsync(args, 3000);
+  return stdout ? parseBatteryDump(stdout) : null;
 }
 
 const thermalInfoCache = new Map<string, DeviceThermalInfo>();
@@ -886,6 +931,24 @@ export function evaluateThermalGuard(state: ThermalGuardState, input: ThermalGua
   return { action: "none" };
 }
 
+function persistWifiDeviceConnection(devices: Device[]): void {
+  const wifiDevice = devices.find((d) => d.type === "WiFi" && d.state === "device");
+  if (!wifiDevice) return;
+  const lastColon = wifiDevice.serial.lastIndexOf(":");
+  if (lastColon <= 0) return;
+  const ip = wifiDevice.serial.slice(0, lastColon);
+  const port = wifiDevice.serial.slice(lastColon + 1);
+  const existing = getLastConnection();
+  if (
+    !existing ||
+    existing.ip !== ip ||
+    existing.port !== port ||
+    (wifiDevice.model && existing.model !== wifiDevice.model)
+  ) {
+    saveLastConnection({ ip, port, model: wifiDevice.model });
+  }
+}
+
 export function getDevices(): Device[] {
   try {
     const result = spawnSync(resolveExecutable("adb"), ["devices", "-l"], {
@@ -908,24 +971,36 @@ export function getDevices(): Device[] {
       };
     });
 
-    const wifiDevice = devices.find((d) => d.type === "WiFi" && d.state === "device");
-    if (wifiDevice) {
-      const lastColon = wifiDevice.serial.lastIndexOf(":");
-      if (lastColon > 0) {
-        const ip = wifiDevice.serial.slice(0, lastColon);
-        const port = wifiDevice.serial.slice(lastColon + 1);
-        const existing = getLastConnection();
-        if (
-          !existing ||
-          existing.ip !== ip ||
-          existing.port !== port ||
-          (wifiDevice.model && existing.model !== wifiDevice.model)
-        ) {
-          saveLastConnection({ ip, port, model: wifiDevice.model });
-        }
-      }
-    }
+    persistWifiDeviceConnection(devices);
+    return devices;
+  } catch {
+    return [];
+  }
+}
 
+/** Non-blocking version of `getDevices` for Electron main process. */
+export async function getDevicesAsync(): Promise<Device[]> {
+  try {
+    const stdout = await execAdbAsync(["devices", "-l"], 5000);
+    if (!stdout) return [];
+
+    const parsed = parseAdbDevices(stdout);
+    const devices = await Promise.all(
+      parsed.map(async (device) => {
+        const batteryInfo = device.state === "device" ? await getBatteryInfoAsync(device.serial) : null;
+        const thermalLevel =
+          batteryInfo?.temperatureC !== undefined ? classifyThermalLevel(batteryInfo.temperatureC, null).level : undefined;
+        return {
+          ...device,
+          battery: batteryInfo?.level,
+          charging: batteryInfo?.charging,
+          ...(batteryInfo?.temperatureC !== undefined ? { temperatureC: batteryInfo.temperatureC } : {}),
+          ...(thermalLevel !== undefined ? { thermalLevel } : {}),
+        };
+      }),
+    );
+
+    persistWifiDeviceConnection(devices);
     return devices;
   } catch {
     return [];
@@ -988,11 +1063,13 @@ export function watchAdbDevices(onChange: (devices: Device[]) => void): () => vo
     debounceTimer = setTimeout(() => {
       debounceTimer = null;
       if (stopped) return;
-      const devices = getDevices();
-      const signature = devices.map((d) => `${d.serial}:${d.state}:${d.type}`).join("|");
-      if (!force && signature === lastSignature) return;
-      lastSignature = signature;
-      onChange(devices);
+      void getDevicesAsync().then((devices) => {
+        if (stopped) return;
+        const signature = devices.map((d) => `${d.serial}:${d.state}:${d.type}`).join("|");
+        if (!force && signature === lastSignature) return;
+        lastSignature = signature;
+        onChange(devices);
+      });
     }, 60);
   };
 

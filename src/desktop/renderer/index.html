@@ -6,7 +6,19 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:;">
   <title>Camio</title>
   <link rel="icon" type="image/png" href="icon.png" id="appFavicon">
-  <script src="vendor/pico.js"></script>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('camio_theme_v1') === 'light' ? 'light' : 'dark';
+        document.documentElement.dataset.theme = t;
+        if (t === 'light') {
+          var fav = document.getElementById('appFavicon');
+          if (fav) fav.setAttribute('href', 'icon-light.png');
+        }
+      } catch {}
+    })();
+  </script>
+  <script src="vendor/pico.js" defer></script>
   <style>
     :root {
       --bg-primary: #090D19;
@@ -6041,7 +6053,23 @@
     }
 
     async function initialize() {
-      runtimeInfo = await api.getRuntimeInfo();
+      if (api.onDevicesChanged) {
+        api.onDevicesChanged((devices) => {
+          const shouldDetect = applyDevicesList(devices);
+          if (shouldDetect) {
+            void detectCameras();
+          }
+        });
+      }
+
+      const [rtInfo, lastConn] = await Promise.all([
+        api.getRuntimeInfo(),
+        api.getLastConnection ? api.getLastConnection() : Promise.resolve(null),
+        refreshStatus(),
+        refreshDevices(),
+      ]);
+
+      runtimeInfo = rtInfo;
       if (typeof renderDiagnosticsInfo === 'function') renderDiagnosticsInfo();
       if (runtimeInfo.output === 'obs') {
         document.getElementById('windowsOutputGuide').classList.add('visible');
@@ -6066,24 +6094,12 @@
           btn.disabled = true;
         });
       }
-      if (api.getLastConnection) {
-        lastConnection = await api.getLastConnection();
-        if (lastConnection) {
-          document.getElementById('connectIp').value = lastConnection.ip || '';
-          document.getElementById('connectPort').value = lastConnection.port || '';
-        }
+      if (lastConn) {
+        lastConnection = lastConn;
+        document.getElementById('connectIp').value = lastConnection.ip || '';
+        document.getElementById('connectPort').value = lastConnection.port || '';
       }
       renderSavedConnectionUi();
-      if (api.onDevicesChanged) {
-        api.onDevicesChanged((devices) => {
-          const shouldDetect = applyDevicesList(devices);
-          if (shouldDetect) {
-            void detectCameras();
-          }
-        });
-      }
-      await refreshStatus();
-      await refreshDevices();
     }
 
     // Initialize
