@@ -42,6 +42,7 @@ import {
   restartStream,
   saveLastConnection,
   shouldAcceptStartupTimeout,
+  shouldKeepFxOnRestart,
   startQrPairing,
   stopStreamAsync,
 } from "../src/utils.ts";
@@ -721,4 +722,39 @@ test("evaluates Thermal Guard step-down ladder with hysteresis and cooldown", ()
     assert.equal(d5.resolution, "1280x720");
     assert.equal(d5.quality, "low");
   }
+});
+
+test("keeps camio-fx alive across resolution step-downs and active consumers", () => {
+  const base = {
+    platform: "linux" as NodeJS.Platform,
+    hasFxProcess: true,
+    hasRawDevice: true,
+    hasFxBinary: true,
+    currentResolution: "1920x1080",
+    nextResolution: "1920x1080",
+    hasConsumers: false,
+  };
+
+  assert.equal(shouldKeepFxOnRestart(base), true);
+  assert.equal(shouldKeepFxOnRestart({ ...base, nextResolution: "1280x720" }), true);
+  assert.equal(
+    shouldKeepFxOnRestart({
+      ...base,
+      currentResolution: "1280x720",
+      nextResolution: "1920x1080",
+      hasConsumers: true,
+    }),
+    true,
+  );
+  assert.equal(
+    shouldKeepFxOnRestart({
+      ...base,
+      currentResolution: "1280x720",
+      nextResolution: "1920x1080",
+      hasConsumers: false,
+    }),
+    false,
+  );
+  assert.equal(shouldKeepFxOnRestart({ ...base, platform: "win32", hasConsumers: true }), false);
+  assert.equal(shouldKeepFxOnRestart({ ...base, hasFxProcess: false, hasConsumers: true }), false);
 });

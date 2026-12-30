@@ -23,6 +23,7 @@
 
 static volatile sig_atomic_t g_running = 1;
 static volatile sig_atomic_t g_release_input = 0;
+static volatile sig_atomic_t g_hold_input = 0;
 
 static void handle_stop(int sig) {
     (void)sig;
@@ -32,6 +33,12 @@ static void handle_stop(int sig) {
 static void handle_release(int sig) {
     (void)sig;
     g_release_input = 1;
+    g_hold_input = 1;
+}
+
+static void handle_resume(int sig) {
+    (void)sig;
+    g_hold_input = 0;
 }
 
 static int xioctl(int fd, unsigned long request, void *arg) {
@@ -156,6 +163,8 @@ typedef struct {
     int overlay_mode;
     char overlay_text[64];
     int aspect_mode;
+    int expected_in_w;
+    int expected_in_h;
     int y_lut_active;
     int u_lut_active;
     int v_lut_active;
@@ -255,6 +264,8 @@ static void load_fx_config(const char *path, FxConfig *cfg) {
     double face_y = cfg->face_y;
     int overlay_mode = cfg->overlay_mode;
     int aspect_mode = cfg->aspect_mode;
+    int expected_in_w = cfg->expected_in_w;
+    int expected_in_h = cfg->expected_in_h;
     char overlay_text[64];
     snprintf(overlay_text, sizeof(overlay_text), "%s", cfg->overlay_text);
 
@@ -332,6 +343,12 @@ static void load_fx_config(const char *path, FxConfig *cfg) {
             snprintf(overlay_text, sizeof(overlay_text), "%s", val);
         } else if (strcmp(key, "aspect_ratio") == 0) {
             aspect_mode = parse_aspect_mode(val);
+        } else if (strcmp(key, "in_width") == 0) {
+            int w = atoi(val);
+            if (w >= 16 && w <= 4096) expected_in_w = even_clamp(w, 16, 4096);
+        } else if (strcmp(key, "in_height") == 0) {
+            int h = atoi(val);
+            if (h >= 16 && h <= 4096) expected_in_h = even_clamp(h, 16, 4096);
         }
     }
     fclose(fp);
@@ -358,6 +375,8 @@ static void load_fx_config(const char *path, FxConfig *cfg) {
     cfg->face_y = face_y;
     cfg->overlay_mode = overlay_mode;
     cfg->aspect_mode = aspect_mode;
+    cfg->expected_in_w = expected_in_w;
+    cfg->expected_in_h = expected_in_h;
     snprintf(cfg->overlay_text, sizeof(cfg->overlay_text), "%s", overlay_text);
     cfg->mtime_sec = st.st_mtim.tv_sec;
     cfg->mtime_nsec = st.st_mtim.tv_nsec;
@@ -879,6 +898,10 @@ int main(int argc, char **argv) {
     sa_rel.sa_handler = handle_release;
     sigaction(SIGUSR1, &sa_rel, NULL);
 
+    struct sigaction sa_res = {0};
+    sa_res.sa_handler = handle_resume;
+    sigaction(SIGUSR2, &sa_res, NULL);
+
     int out_fds[MAX_OUT_DEVS];
     int out_count = 0;
     char *out_spec_dup = strdup(out_spec);
@@ -967,12 +990,18 @@ int main(int argc, char **argv) {
 
     struct SwsContext *sws = NULL;
     int cached_cw = 0, cached_ch = 0, cached_fw = 0, cached_fh = 0;
+    int prev_in_w = 0, prev_in_h = 0, format_wait_attempts = 0;
     uint64_t stat_last_ms = monotonic_ms();
     uint64_t stat_frames = 0;
     uint64_t stat_dropped = 0;
 
     while (g_running) {
+        while (g_running && g_hold_input) {
+            sleep_ms(20);
+        }
+        if (!g_running) break;
         g_release_input = 0;
+        load_fx_config(ctrl_path, &cfg);
 
         int in_fd = open(in_path, O_RDWR | O_NONBLOCK);
         if (in_fd < 0) {
@@ -993,6 +1022,19 @@ int main(int argc, char **argv) {
 
         int in_w = (int)in_fmt.fmt.pix.width;
         int in_h = (int)in_fmt.fmt.pix.height;
+        if (cfg.expected_in_w > 0 && cfg.expected_in_h > 0 &&
+            (cfg.expected_in_w != prev_in_w || cfg.expected_in_h != prev_in_h) &&
+            !((in_w == cfg.expected_in_w && in_h == cfg.expected_in_h) ||
+              (in_w == cfg.expected_in_h && in_h == cfg.expected_in_w)) &&
+            format_wait_attempts < 80) {
+            close(in_fd);
+            format_wait_attempts++;
+            sleep_ms(25);
+            continue;
+        }
+        format_wait_attempts = 0;
+        prev_in_w = in_w;
+        prev_in_h = in_h;
         size_t in_y_size = (size_t)in_w * (size_t)in_h;
         size_t in_uv_size = in_y_size / 4;
         size_t needed_rot = in_y_size + in_uv_size * 2;

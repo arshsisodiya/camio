@@ -176,8 +176,12 @@ if [[ ":$PATH:" != *":$HOME/.local/bin:"* ]]; then
     echo "Run 'source ~/.bashrc' or restart your terminal to use 'camio' command."
 fi
 
-echo ">>> Loading v4l2loopback module..."
-if ! sudo modprobe v4l2loopback devices=3 card_label="Camio,Camio-2,Camio-Raw" exclusive_caps=1,1,1; then
+echo ">>> Configuring and loading v4l2loopback module..."
+sudo rm -f /etc/modprobe.d/popdroidcam.conf /etc/modules-load.d/popdroidcam.conf
+printf 'options v4l2loopback devices=3 video_nr=0,2,1 card_label="Camio,Camio-2,Camio-Raw" exclusive_caps=1,1,1\n' | sudo tee /etc/modprobe.d/camio.conf >/dev/null
+printf 'v4l2loopback\n' | sudo tee /etc/modules-load.d/camio.conf >/dev/null
+sudo modprobe -r v4l2loopback 2>/dev/null || true
+if ! sudo modprobe v4l2loopback; then
     echo "WARNING: v4l2loopback could not be loaded."
     echo "If the kernel was just updated, reboot and run this setup again."
 fi

@@ -2646,11 +2646,16 @@ function resolveMergedFxEffects(effects: LiveEffectsOptions, current: Record<str
   };
 }
 
-function writeFxConfig(effects: LiveEffectsOptions): void {
+function writeFxConfig(effects: LiveEffectsOptions, resolution?: string): void {
   const paths = getStatePaths();
   const fx = getFxPaths();
   mkdirSync(paths.directory, { recursive: true });
-  const m = resolveMergedFxEffects(effects, getCurrentConfig());
+  const current = getCurrentConfig();
+  const m = resolveMergedFxEffects(effects, current);
+  const resText = resolution ?? current.res ?? "";
+  const resMatch = resText.match(/^(\d+)x(\d+)$/);
+  const inWidthLine = resMatch ? `in_width=${resMatch[1]}` : "";
+  const inHeightLine = resMatch ? `in_height=${resMatch[2]}` : "";
 
   writeFileSync(fx.config, [
     `zoom=${m.factor.toFixed(2)}`,
@@ -2676,6 +2681,7 @@ function writeFxConfig(effects: LiveEffectsOptions): void {
     `overlay_mode=${m.overlayMode}`,
     `overlay_text=${m.overlayText}`,
     `aspect_ratio=${m.aspectRatio}`,
+    ...(inWidthLine ? [inWidthLine, inHeightLine] : []),
     "",
   ].join("\n"));
 }
@@ -2685,6 +2691,16 @@ function signalFxReleaseInput(): void {
   if (!pid) return;
   try {
     process.kill(pid, "SIGUSR1");
+  } catch {
+    // Ignore if already exited.
+  }
+}
+
+function signalFxResumeInput(): void {
+  const pid = readStoredFxPid();
+  if (!pid) return;
+  try {
+    process.kill(pid, "SIGUSR2");
   } catch {
     // Ignore if already exited.
   }
@@ -2711,7 +2727,7 @@ async function ensureFxProcess(rawDevice: string, outDevice: string, resolution:
 
   const fx = getFxPaths();
   mkdirSync(getStatePaths().directory, { recursive: true });
-  writeFxConfig(options);
+  writeFxConfig(options, resolution);
 
   const existingPid = readStoredFxPid();
   if (existingPid) {
@@ -3106,6 +3122,9 @@ async function startStreamOnce(options: StartStreamOptions, keepFxOnFailure: boo
     if (useFx && !keepFxOnFailure) stopFxProcess();
     return { success: false, error: "scrcpy stopped before startup completed" };
   }
+  if (useFx) {
+    signalFxResumeInput();
+  }
 
   try {
     activeControlSerial = selectedDevice.serial;
@@ -3382,6 +3401,33 @@ export async function stopStreamAsync(keepFx: boolean = false): Promise<boolean>
   return stopped;
 }
 
+export interface KeepFxRestartCheck {
+  platform: NodeJS.Platform;
+  hasFxProcess: boolean;
+  hasRawDevice: boolean;
+  hasFxBinary: boolean;
+  currentResolution?: string;
+  nextResolution: string;
+  hasConsumers: boolean;
+}
+
+/**
+ * Keeps the camio-fx output pipeline alive across restarts when consumers are
+ * reading the virtual camera or when stepping resolution down, so apps like Meet
+ * never lose the V4L2 stream and camio-fx scales the new input to match.
+ */
+export function shouldKeepFxOnRestart(check: KeepFxRestartCheck): boolean {
+  if (check.platform !== "linux" || !check.hasFxProcess || !check.hasRawDevice || !check.hasFxBinary) {
+    return false;
+  }
+  if (check.currentResolution === check.nextResolution || check.hasConsumers) {
+    return true;
+  }
+  const curPx = resolutionPixels(check.currentResolution ?? "");
+  const nextPx = resolutionPixels(check.nextResolution);
+  return curPx > 0 && nextPx > 0 && nextPx <= curPx;
+}
+
 /** Atomically restarts the active camera stream with new options. */
 export async function restartStream(options: StartStreamOptions): Promise<StartStreamResult> {
   if (streamStarting) return { success: false, error: "A stream is already starting" };
@@ -3392,15 +3438,22 @@ export async function restartStream(options: StartStreamOptions): Promise<StartS
   stopRequested = false;
   try {
     const currentConfig = getCurrentConfig();
-    const keepFx = Boolean(
-      process.platform === "linux" &&
-      readStoredFxPid() &&
-      findRawV4l2LoopbackDevice() &&
-      resolveFxBinary() &&
-      currentConfig.res === options.resolution,
-    );
+    const outDevice = currentConfig.device || findV4l2LoopbackDevice();
+    const keepFx = shouldKeepFxOnRestart({
+      platform: process.platform,
+      hasFxProcess: Boolean(readStoredFxPid()),
+      hasRawDevice: Boolean(findRawV4l2LoopbackDevice()),
+      hasFxBinary: Boolean(resolveFxBinary()),
+      currentResolution: currentConfig.res,
+      nextResolution: options.resolution,
+      hasConsumers: getVirtualCameraConsumers(outDevice, true).length > 0,
+    });
     await stopStreamAsync(keepFx);
-    return await startStreamWithAutoClose(options, keepFx);
+    const result = await startStreamWithAutoClose(options, keepFx);
+    if (!result.success && keepFx) {
+      stopFxProcess();
+    }
+    return result;
   } finally {
     streamStarting = false;
   }
@@ -3410,12 +3463,12 @@ let lastConsumerCheckMs = 0;
 let cachedConsumers: string[] = [];
 
 /** Returns unique external process names currently reading the virtual camera device on Linux. */
-export function getVirtualCameraConsumers(devicePath?: string): string[] {
+export function getVirtualCameraConsumers(devicePath?: string, forceRefresh: boolean = false): string[] {
   if (process.platform !== "linux" || !devicePath || !devicePath.startsWith("/dev/video")) {
     return [];
   }
   const now = Date.now();
-  if (now - lastConsumerCheckMs < 2500) {
+  if (!forceRefresh && now - lastConsumerCheckMs < 2500) {
     return cachedConsumers;
   }
   lastConsumerCheckMs = now;
