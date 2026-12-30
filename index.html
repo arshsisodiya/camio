@@ -197,17 +197,17 @@ footer{padding:64px 0 36px;border-top:1px solid var(--line);background:#fff;colo
 <section class="uses" id="uses"><div class="w"><h2>What you can use it for</h2><div class="tabs" role="tablist"><button role="tab" aria-selected="true" data-u="0">Meetings</button><button role="tab" aria-selected="false" data-u="1">Teaching</button><button role="tab" aria-selected="false" data-u="2">Streaming</button><button role="tab" aria-selected="false" data-u="3">Content creation</button><button role="tab" aria-selected="false" data-u="4">Old phones</button></div><div class="pan" role="tabpanel"><h3>Look clear on every call</h3><p>Pick Camio as your camera in Zoom, Meet or Teams. Auto-Frame keeps you in shot when you lean back or turn to a whiteboard.</p></div><div class="pan" role="tabpanel" hidden><h3>Show what you’re explaining</h3><p>Switch to the back camera to show a notebook or experiment, then back to your face. The torch and manual focus help with close work.</p></div><div class="pan" role="tabpanel" hidden><h3>Bring your phone into OBS</h3><p>Add Camio as a video capture source, then set your look with LUTs, color controls and background blur.</p></div><div class="pan" role="tabpanel" hidden><h3>Record straight to your PC</h3><p>Save MP4, MKV or WebM video and PNG stills, and keep a saved profile for each setup.</p></div><div class="pan" role="tabpanel" hidden><h3>Give a spare phone a job</h3><p>An unused Android phone can live on your monitor as a webcam. Thermal Guard helps during long sessions.</p></div></div></section>
 <section class="how" id="how"><div class="w"><h2>Set up once</h2><p>Camio uses scrcpy-server to reach the Android Camera API over ADB, then exposes a virtual webcam through v4l2loopback.</p>
 <ol><li><h3>Allow debugging</h3><p>Enable Developer options, then USB or Wireless debugging on your phone.</p></li><li><h3>Connect</h3><p>Plug in a data cable and approve the prompt, or run <code>camio qr</code> and scan to pair over Wi-Fi.</p></li><li><h3>Pick “Camio”</h3><p>Start the camera, then choose Camio in Zoom, Meet, Teams, OBS, Discord or your browser.</p></li></ol></div></section>
-<section class="dl" id="download"><div class="w"><h2>Get Camio 1.1.4</h2><p>For 64-bit x86 Linux.</p><div class="two">
+<section class="dl" id="download"><div class="w"><h2>Get Camio</h2><p>For 64-bit x86 Linux.</p><div class="two">
 <div><h3>Recommended: install script</h3><p>Full setup with desktop app, CLI and terminal UI. For Arch, Debian, Ubuntu and Pop!_OS.</p>
 <pre id="cmd">curl -fsSL https://raw.githubusercontent.com/arshsisodiya/camio/main/install.sh | bash</pre><button class="btn" id="copy">Copy command</button>
 <p style="margin-top:18px">Then restart your terminal and run <code>camio desktop</code>.</p></div>
 <div class="files"><h3>Packages</h3>
-<a data-f="camio_1.1.4_amd64.deb"><b>.deb</b><span>Debian, Ubuntu, Pop!_OS</span></a>
-<a data-f="camio-1.1.4.x86_64.rpm"><b>.rpm</b><span>Fedora and other RPM distros</span></a>
-<a data-f="camio-1.1.4.pacman"><b>.pacman</b><span>Arch Linux</span></a>
-<a data-f="Camio-1.1.4.AppImage"><b>AppImage</b><span>Portable</span></a>
-<a data-f="camio-1.1.4.tar.gz"><b>.tar.gz</b><span>Archive</span></a>
-<p>Packages need ADB, scrcpy 2.x or newer and v4l2loopback on your PC. <a data-f="SHA256SUMS.txt">Checksums</a> · <a href="https://github.com/arshsisodiya/camio/releases">All releases</a></p></div></div></div></section>
+<a data-ext=".deb" href="https://github.com/arshsisodiya/camio/releases/latest"><b>.deb</b><span>Debian, Ubuntu, Pop!_OS</span></a>
+<a data-ext=".rpm" href="https://github.com/arshsisodiya/camio/releases/latest"><b>.rpm</b><span>Fedora and other RPM distros</span></a>
+<a data-ext=".pacman" href="https://github.com/arshsisodiya/camio/releases/latest"><b>.pacman</b><span>Arch Linux</span></a>
+<a data-ext=".AppImage" href="https://github.com/arshsisodiya/camio/releases/latest"><b>AppImage</b><span>Portable</span></a>
+<a data-ext=".tar.gz" href="https://github.com/arshsisodiya/camio/releases/latest"><b>.tar.gz</b><span>Archive</span></a>
+<p>Packages need ADB, scrcpy 2.x or newer and v4l2loopback on your PC. <a data-ext="SHA256SUMS.txt" href="https://github.com/arshsisodiya/camio/releases/latest">Checksums</a> · <a href="https://github.com/arshsisodiya/camio/releases">All releases</a></p></div></div></div></section>
 <section id="built"><div class="w"><h2>Powered by open source</h2><p>Camio stands on these projects. Listing them doesn’t mean they sponsor or endorse it.</p><div class="grid"><a class="tech" href="https://github.com/Genymobile/scrcpy"><b>scrcpy</b><span>Camera capture from Android</span></a><a class="tech" href="https://developer.android.com/tools/adb"><b>ADB</b><span>USB and wireless link</span></a><a class="tech" href="https://github.com/umlaeute/v4l2loopback"><b>v4l2loopback</b><span>The virtual webcam</span></a><a class="tech" href="https://ffmpeg.org"><b>FFmpeg</b><span>Video processing</span></a><a class="tech" href="https://www.electronjs.org"><b>Electron</b><span>Desktop app</span></a><a class="tech" href="https://bun.sh"><b>Bun</b><span>TypeScript runtime</span></a></div></div></section>
 <section class="about" id="about"><div class="w"><h2>About Camio</h2><p class="lead">A good webcam on Linux shouldn’t require buying new hardware. Camio’s aim is to make the camera in your pocket feel like a proper studio camera.</p>
 <div class="vals"><article><h3>Set up once</h3><p>Configure it, then plug in or connect wirelessly whenever you need it.</p></article><article><h3>Open to everyone</h3><p>MIT licensed, so you can read the code, change it and share it.</p></article><article><h3>Shaped by users</h3><p>Tell me what breaks or what’s missing on <a href="https://github.com/arshsisodiya/camio/issues">GitHub Issues</a>, or send a pull request.</p></article></div></div></section>
@@ -229,9 +229,28 @@ footer{padding:64px 0 36px;border-top:1px solid var(--line);background:#fff;colo
 <script>
 document.documentElement.classList.add('js');
 const $=s=>document.querySelector(s),$$=s=>document.querySelectorAll(s);
-$$('a[data-f]').forEach(a=>a.href='https://github.com/arshsisodiya/camio/releases/download/v1.1.4/'+a.dataset.f);
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 $$('h1,h2').forEach(t=>t.innerHTML=t.textContent.split(' ').map((w,i)=>`<span class="wd" style="--i:${i}">${w}</span>`).join(' '));
+(async()=>{
+ const h=$('#download h2'),setVer=v=>{h.innerHTML=(`Get Camio ${v}`).split(' ').map((w,i)=>`<span class="wd" style="--i:${i}">${w}</span>`).join(' ')};
+ const apply=r=>{
+  if(r?.tag_name)setVer(r.tag_name.replace(/^v/,''));
+  const assets=r?.assets||[];
+  $$('a[data-ext]').forEach(a=>{
+   const ext=a.dataset.ext,hit=assets.find(x=>x.name.endsWith(ext));
+   a.href=hit?hit.browser_download_url:(r?.html_url||'https://github.com/arshsisodiya/camio/releases/latest');
+  });
+ };
+ try{
+  const c=sessionStorage.getItem('camio_rel');
+  if(c){apply(JSON.parse(c));return}
+  const res=await fetch('https://api.github.com/repos/arshsisodiya/camio/releases/latest');
+  if(!res.ok)throw 0;
+  const data=await res.json();
+  sessionStorage.setItem('camio_rel',JSON.stringify({tag_name:data.tag_name,html_url:data.html_url,assets:data.assets?.map(x=>({name:x.name,browser_download_url:x.browser_download_url}))}));
+  apply(data);
+ }catch{}
+})();
 const els=$$('.hero>div:first-child>*:not(h1),.cols p,.shot,.feat article,ol li,.how p,.tabs,.tech,#built p,.lead,.vals article,.two h3,.two pre,.two .btn,.files>a,details,footer .w');
 els.forEach(e=>{e.classList.add('el');e.style.setProperty('--d',[...e.parentNode.children].indexOf(e)%6*.1+'s')});
 const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{rootMargin:'0px 0px -40px'});
